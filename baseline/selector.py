@@ -2,7 +2,7 @@
 import numpy as np
 import torch
 from collections import Counter
-from utils.adaptive_coverage_lock import parent_scores,coverage_position,local_support
+from utils.u8_support import parent_scores,coverage_position,local_support
 
 @torch.no_grad()
 def intrinsic_strain(z,trajectories,edges):

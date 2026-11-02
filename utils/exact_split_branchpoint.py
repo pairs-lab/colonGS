@@ -25,10 +25,10 @@ def digest(value):
 
 def model_digest(model):
     values={k:getattr(model,k) for k in RAW_NAMES if hasattr(model,k)}
-    for name in ('node_mlp','appearance_model','deformation_graph','appearance_graph','graph_motion_residual','_deformation','surface_children','skinning','hf_appearance'):
+    for name in ('node_mlp','appearance_model','deformation_graph','appearance_graph','graph_motion_residual','_deformation','surface_children','skinning','hf_appearance','harmonic_nodes'):
         module=getattr(model,name,None)
         if module is not None:values[name]=module.state_dict()
-    for name in ('closest_point_indices','active_sh_degree','spatial_lr_scale'):
+    for name in ('sc16_state','active_sh_degree','spatial_lr_scale','stage11_boundary','stage11_floor','metric_depth_enabled','fine_optimizer_steps'):
         if hasattr(model,name):values[name]=getattr(model,name)
     return digest(values)
 
@@ -67,16 +67,7 @@ def restore_raw(model,state):
 
 
 def restore_knn_reference(model,path):
-    """Reload the immutable external KNN-99, not a recomputed spatial graph."""
-    reference=torch.load(path,map_location=model._xyz.device,weights_only=True)
-    if (not torch.is_tensor(reference) or reference.dtype!=torch.long or
-            reference.shape!=(len(model._xyz),99) or
-            (reference.numel() and (int(reference.min())<0 or int(reference.max())>=len(model._xyz)))):
-        raise ValueError('Invalid saved Gaussian KNN-99 reference')
-    existing=getattr(model,'closest_point_indices',None)
-    if existing is not None and not torch.equal(existing,reference):
-        raise ValueError('Loaded Gaussian KNN-99 differs from matched reference')
-    model.closest_point_indices=reference
+    raise RuntimeError('Legacy KNN99 restore is forbidden in SC16_v4_clean')
 
 
 def restore_manager(manager,state):

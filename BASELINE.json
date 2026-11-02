@@ -1,25 +1,30 @@
 {
-  "baseline": "M2_nearest16",
-  "release": "final clean source",
+  "baseline": "SC16_v4_clean",
+  "source_baseline": "M2_nearest16",
+  "source_commit": "7ab5f5f",
   "fresh_training": true,
-  "coarse_iterations": 100,
+  "coarse_forward_backward": 100,
+  "coarse_optimizer_steps": 99,
   "fine_iterations": 30000,
-  "input_model_checkpoint": false,
-  "packaged_checkpoints": false,
-  "packaged_references": false,
-  "packaged_results": false,
-  "G3_build_iteration": 2000,
-  "J8_build_iteration": 5000,
-  "M2_harmonic_build_iteration": 10000,
-  "geometry": "G3 + spatial-only learned K8; C3VD2000FPS+400importance, Dynamic2000FPS",
-  "appearance": "fixed2000K4 R6 + Additive025 + MicroDisp",
-  "harmonic_max": 150,
-  "geometry_regularizer": {
-    "before10k": "GaussianKNN99 lambda.01",
-    "after10k": "OriginalM2 nearest16-within99 lambda.01",
-    "Dynamic_gamma": "1interior/0peripheral",
-    "C3VD_gamma": 1
+  "geometry": "2000 FPS DynamicColon; 2000 FPS + 400 importance C3VDv2; G3@2000; spatial J8@5000",
+  "appearance": "SC16TriHead from Fine1; 2000 fixed K4 nodes; 23177 parameters",
+  "coarse_regularizer": "Euclidean16 centroid lambda=0.01",
+  "geometry_regularizer": "fixed PCA48 SC16; EMA M2 lambda=0.01 from Fine1",
+  "ema": {
+    "rate": 0.005,
+    "after_each_fine_optimizer_step": true,
+    "checkpointed": true
   },
-  "point_cloud_inputs": "Dynamic: RGB/depth initialization; C3VD: native dataset initialization cloud or RGB/depth fallback",
+  "harmonic": {
+    "build_after": 10000,
+    "maximum_controllers": 150,
+    "ramp": [
+      10000,
+      10500
+    ],
+    "coefficient_weight": 0.0001
+  },
+  "legacy_knn99": false,
+  "legacy_appearance_migration": false,
   "dataset_provided_separately": true
 }

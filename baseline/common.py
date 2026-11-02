@@ -27,8 +27,9 @@ def configuration(data,out):
     from arguments import ModelParams,ModelHiddenParams,OptimizationParams,PipelineParams
     parser=argparse.ArgumentParser();groups=[ModelParams(parser),ModelHiddenParams(parser),OptimizationParams(parser),PipelineParams(parser)]
     c=parser.parse_args([])
-    for key,value in json.loads((ROOT/'configs/m2.json').read_text()).items():setattr(c,key,value)
+    for key,value in json.loads((ROOT/'configs/sc16_v4_clean.json').read_text()).items():setattr(c,key,value)
     c.source_path=str(data);c.model_path=str(out);c.dynamic_point_initialization='depth'
+    c.sc16_dataset='dynamic' if (Path(data)/'transforms.json').exists() else 'c3vd'
     c.node_initialization_reference='';c.gaussian_knn_reference='';c.gaussian_knn_save=''
     return c,groups
 
@@ -41,16 +42,7 @@ def optimizer(m,c):
         register_optimizer(m)
 
 def migrate_optimizer(m,c,old):
-    """Preserve existing Adam moments when adding the two appearance heads."""
-    optimizer(m,c);fresh=m.optimizer.state_dict();groups={g['name']:g for g in old['param_groups']}
-    for g in fresh['param_groups']:
-        if g['name'] not in groups:continue
-        prev=groups[g['name']]
-        for a,b in zip(prev['params'],g['params']):
-            if a in old['state']:fresh['state'][b]=copy.deepcopy(old['state'][a])
-        for k,v in prev.items():
-            if k!='params':g[k]=v
-    m.optimizer.load_state_dict(fresh)
+    raise RuntimeError('SC16 Tri-Head exists from Fine 1; appearance/Adam migration is forbidden')
 
 def schedule(m,c,k,is_c3vd,late):
     m.update_learning_rate(k,stage='fine')

@@ -1,7 +1,7 @@
 """TRAIN-selected harmonic XYZ controllers. No changes to backbone/appearance topology."""
 import torch
 from torch import nn
-from utils.adaptive_coverage_lock import radial_bound
+from utils.u8_support import radial_bound
 
 class HarmonicNodes(nn.Module):
     FORMAT='stage12_harmonic_pe4_radial_v1'

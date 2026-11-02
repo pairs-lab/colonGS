@@ -102,7 +102,7 @@ class ModelHiddenParams(ParamGroup):
         self.gaussian_knn_save = ""
         # Fine-stage geometry regularizer.  Coarse always retains the matched
         # KNN-99 term so paired branches reach the same post-coarse state.
-        self.geometry_regularizer = "knn99"
+        self.geometry_regularizer = "sc16"
         self.arap_weight = 0.0
         self.canonical_laplacian_weight = 0.01
         self.arap_k = 6
@@ -202,7 +202,8 @@ class ModelHiddenParams(ParamGroup):
         # Appearance implementation used during the fine stage.  The legacy
         # default remains HexPlane so old configs/checkpoints are unchanged.
         self.color_model = "hexplane"
-        self.appearance_mode = "r6"
+        self.appearance_mode = "sc16_trihead"
+        self.sc16_dataset = "dynamic"
         self.r6_additive_cap = 0.15
         self.hf_eta = 0.15
         self.hf_lr = 0.0001

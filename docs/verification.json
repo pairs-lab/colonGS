@@ -1,78 +1,313 @@
 {
+  "baseline": "SC16_v4_clean",
+  "date": "2026-11-02",
   "pass_": true,
-  "source_only": true,
-  "tests": {
-    "transverse": {
-      "coarse_steps": 100,
-      "fine_updates": 12,
-      "compressed_schedule": true,
-      "all_stages_pass": true,
-      "admitted_harmonic": 150,
-      "checkpoint_loaded": "own smoke output only",
-      "coldreload": {
-        "pass_": true,
-        "model_exact": true,
-        "Adam_exact": true,
-        "harmonic_exact": true,
-        "Gaussians": 200000,
-        "harmonic_nodes": 150
-      },
-      "rendered_and_decoded_videos": 8
+  "source_baseline": "M2_nearest16",
+  "source_commit": "7ab5f5f",
+  "run_root": "/home/robot/colongraph/experiments/sc16_v4_clean_preflight/rebuild_20261102",
+  "unit_tests": {
+    "passed": 17,
+    "failed": 0,
+    "command": "python -B -m unittest discover -s tests -v"
+  },
+  "environment": {
+    "python": "3.9.23",
+    "executable": "/home/robot/colongraph/.env/bin/python",
+    "packages": {
+      "numpy": "1.26.4",
+      "scipy": "1.13.1",
+      "Pillow": "11.3.0",
+      "opencv-python": "4.11.0.86",
+      "matplotlib": "3.9.4",
+      "plyfile": "1.1.3",
+      "pytorch-msssim": "1.0.0",
+      "tqdm": "4.70.1",
+      "imageio": "2.37.2",
+      "fpsample": "1.0.2",
+      "open3d": "0.19.0",
+      "torch": "2.6.0+cu126",
+      "torchvision": "0.21.0+cu126"
     },
-    "rectum": {
-      "coarse_steps": 100,
-      "fine_updates": 12,
-      "compressed_schedule": true,
-      "all_stages_pass": true,
-      "admitted_harmonic": 150,
-      "checkpoint_loaded": "own smoke output only",
-      "coldreload": {
-        "pass_": true,
-        "model_exact": true,
-        "Adam_exact": true,
-        "harmonic_exact": true,
-        "Gaussians": 200000,
-        "harmonic_nodes": 150
+    "extensions": {
+      "torch": "/home/robot/colongraph/.env/lib/python3.9/site-packages/torch/__init__.py",
+      "simple_knn._C": "/home/robot/colongraph/.env/lib/python3.9/site-packages/simple_knn/_C.cpython-39-x86_64-linux-gnu.so",
+      "diff_gaussian_rasterization._C": "/home/robot/colongraph/.env/lib/python3.9/site-packages/diff_gaussian_rasterization/_C.cpython-39-x86_64-linux-gnu.so"
+    },
+    "version_differences": [],
+    "torch_cuda": "12.6",
+    "gpus": [
+      "NVIDIA RTX A4000",
+      "NVIDIA RTX A4000"
+    ],
+    "pass_": true,
+    "errors": []
+  },
+  "synthetic": {
+    "pass_": true,
+    "torch": "2.6.0+cu126",
+    "device": "cuda",
+    "checks": {
+      "trihead": {
+        "dynamic": {
+          "parameters": 23177,
+          "micro_schedule_pass": true,
+          "finite_gradients": true
+        },
+        "c3vd": {
+          "parameters": 23177,
+          "micro_schedule_pass": true,
+          "finite_gradients": true
+        }
+      },
+      "training_step": {
+        "optimizer_steps": 5,
+        "ema_updates": 5,
+        "ema_after_step": true,
+        "serialized_next_step_exact": true,
+        "graph_immutable": true
+      },
+      "harmonic": {
+        "zero_shock_exact": true,
+        "existing_adam_preserved": true,
+        "handshake_formula": true,
+        "finite_nonzero_learning_gradient": true
+      },
+      "legacy": {
+        "hard_fail_guards": [
+          "rerun_knn",
+          "compute_point_cloud_normals",
+          "L_KNN99",
+          "canonical_xyz_laplacian"
+        ]
       }
+    }
+  },
+  "scenes": {
+    "transverse": {
+      "gpu": 0,
+      "status": {
+        "state": "SMOKE_COMPLETE",
+        "iteration": 12,
+        "all_stages_executed": true,
+        "external_checkpoints": false
+      },
+      "split": {
+        "TRAIN": 200,
+        "TEST": 200,
+        "TEST_rendered_for_training": false
+      },
+      "coarse": {
+        "forward_backward": 100,
+        "adam_steps": 99,
+        "gradient_handoff_preserved": true,
+        "coarse_regularizer": "Euclidean16",
+        "importance_statistics": false
+      },
+      "sc16": {
+        "graph_sha256": "5f56bfccd6b82e96700370e176626f75ebac967360dba606803c3712577413ab",
+        "build_count": 1,
+        "euc16_released": true,
+        "geometry_nodes": 2000,
+        "appearance_nodes": 2000,
+        "appearance_parameters": 23177,
+        "candidate_count": 48,
+        "PCA_neighbors": 16,
+        "neighbors": 16,
+        "sigma_order": 8,
+        "EMA_rate": 0.005,
+        "ema_updates": 0
+      },
+      "g3": {
+        "nodes": 2000,
+        "edges": 6592,
+        "trajectory_view_count": 16,
+        "SC16_unchanged": true
+      },
+      "j8": {
+        "TRAIN_only": true,
+        "source": "current5k state",
+        "K": 8,
+        "spatial_only": true,
+        "nodes": 2000,
+        "prior_new_mass_max": 0.09278488904237747,
+        "ramp_start": 5000,
+        "ramp_end": 6000,
+        "lambda_KL": 0.01
+      },
+      "selector": {
+        "accepted": 150,
+        "TRAIN_views": 200,
+        "model_Adam_unchanged": true
+      },
+      "zero_shock": {
+        "pass_": true,
+        "errors": {
+          "render": 0.0,
+          "depth": 0.0,
+          "alpha": 0.0,
+          "transformed_points": 0.0
+        },
+        "admitted": 150,
+        "handshake_steps": 500,
+        "appearance_unchanged": true,
+        "Adam_backbone_unchanged": true,
+        "sc16_unchanged": true
+      },
+      "runtime": {
+        "training_wall_seconds": 29.682601681999586,
+        "coarse_seconds": 8.833257882999533,
+        "peak_VRAM_MiB": 960.0087890625,
+        "fine_updates": 12,
+        "ema_updates": 12,
+        "sc16_graph_unchanged": true,
+        "Gaussians": 200000,
+        "geometry_nodes": 2150,
+        "appearance_nodes": 2000,
+        "from_scratch": true
+      },
+      "cold_reload": {
+        "run_dir": "/home/robot/colongraph/experiments/sc16_v4_clean_preflight/rebuild_20261102/transverse",
+        "dataset": "/home/robot/colongraph_experiments/datasets/DynamicColon/data_transverse",
+        "iteration": 12,
+        "gaussians": 200000,
+        "coarse_forward_backward": 100,
+        "coarse_adam_steps": 99,
+        "ema_updates": 12,
+        "cold_anchor_exact": true,
+        "native_adam_exact": true,
+        "render_finite": true,
+        "render_does_not_update_ema": true,
+        "graph_immutable": true,
+        "zero_shock": {
+          "pass_": true,
+          "errors": {
+            "render": 0.0,
+            "depth": 0.0,
+            "alpha": 0.0,
+            "transformed_points": 0.0
+          },
+          "admitted": 150,
+          "handshake_steps": 500,
+          "appearance_unchanged": true,
+          "Adam_backbone_unchanged": true,
+          "sc16_unchanged": true
+        }
+      },
+      "compressed_schedule": true
     },
     "sigmoid2": {
-      "coarse_steps": 100,
-      "fine_updates": 12,
-      "compressed_schedule": true,
-      "all_stages_pass": true,
-      "admitted_harmonic": 150,
-      "checkpoint_loaded": "own smoke output only",
-      "coldreload": {
-        "pass_": true,
-        "model_exact": true,
-        "Adam_exact": true,
-        "harmonic_exact": true,
-        "Gaussians": 364500,
-        "harmonic_nodes": 150
+      "gpu": 1,
+      "status": {
+        "state": "SMOKE_COMPLETE",
+        "iteration": 12,
+        "all_stages_executed": true,
+        "external_checkpoints": false
       },
-      "rendered_and_decoded_videos": 22
+      "split": {
+        "TRAIN": 252,
+        "TEST": 36,
+        "TEST_rendered_for_training": false
+      },
+      "coarse": {
+        "forward_backward": 100,
+        "adam_steps": 99,
+        "gradient_handoff_preserved": true,
+        "coarse_regularizer": "Euclidean16",
+        "importance_statistics": true
+      },
+      "sc16": {
+        "graph_sha256": "df0d79d8c5eb7e50175b6362f573751fdc6158fb80b1ca215f77a9091b1e6d15",
+        "build_count": 1,
+        "euc16_released": true,
+        "geometry_nodes": 2400,
+        "appearance_nodes": 2000,
+        "appearance_parameters": 23177,
+        "candidate_count": 48,
+        "PCA_neighbors": 16,
+        "neighbors": 16,
+        "sigma_order": 8,
+        "EMA_rate": 0.005,
+        "ema_updates": 0
+      },
+      "g3": {
+        "nodes": 2400,
+        "edges": 7921,
+        "trajectory_view_count": 16,
+        "SC16_unchanged": true
+      },
+      "j8": {
+        "TRAIN_only": true,
+        "source": "current5k state",
+        "K": 8,
+        "spatial_only": true,
+        "nodes": 2400,
+        "prior_new_mass_max": 0.1432822197675705,
+        "ramp_start": 5000,
+        "ramp_end": 6000,
+        "lambda_KL": 0.01
+      },
+      "selector": {
+        "accepted": 150,
+        "TRAIN_views": 252,
+        "model_Adam_unchanged": true
+      },
+      "zero_shock": {
+        "pass_": true,
+        "errors": {
+          "render": 0.0,
+          "depth": 0.0,
+          "alpha": 0.0,
+          "transformed_points": 0.0
+        },
+        "admitted": 150,
+        "handshake_steps": 500,
+        "appearance_unchanged": true,
+        "Adam_backbone_unchanged": true,
+        "sc16_unchanged": true
+      },
+      "runtime": {
+        "training_wall_seconds": 45.47462812500089,
+        "coarse_seconds": 12.27514114600126,
+        "peak_VRAM_MiB": 1602.748046875,
+        "fine_updates": 12,
+        "ema_updates": 12,
+        "sc16_graph_unchanged": true,
+        "Gaussians": 364500,
+        "geometry_nodes": 2550,
+        "appearance_nodes": 2000,
+        "from_scratch": true
+      },
+      "cold_reload": {
+        "run_dir": "/home/robot/colongraph/experiments/sc16_v4_clean_preflight/rebuild_20261102/sigmoid2",
+        "dataset": "/home/robot/colongraph_experiments/datasets/coloncrafter/c1_sigmoid2_t4_v4",
+        "iteration": 12,
+        "gaussians": 364500,
+        "coarse_forward_backward": 100,
+        "coarse_adam_steps": 99,
+        "ema_updates": 12,
+        "cold_anchor_exact": true,
+        "native_adam_exact": true,
+        "render_finite": true,
+        "render_does_not_update_ema": true,
+        "graph_immutable": true,
+        "zero_shock": {
+          "pass_": true,
+          "errors": {
+            "render": 0.0,
+            "depth": 0.0,
+            "alpha": 0.0,
+            "transformed_points": 0.0
+          },
+          "admitted": 150,
+          "handshake_steps": 500,
+          "appearance_unchanged": true,
+          "Adam_backbone_unchanged": true,
+          "sc16_unchanged": true
+        }
+      },
+      "compressed_schedule": true
     }
   },
   "full30k_training_executed": false,
-  "benchmark_metrics_reused": false,
-  "final_folder_fresh_smoke": {
-    "pass_": true,
-    "scene": "transverse",
-    "coarse_steps": 100,
-    "fine_updates": 12,
-    "all_stages_executed": true,
-    "external_checkpoint_access_forbidden": true
-  },
-  "vendored_build_dependencies": {
-    "simple_knn_source": true,
-    "radegs_GLM_headers": true,
-    "texture_GLM_headers": true,
-    "note": "Bundled from existing ColonGraph dependency source; no dependency version upgrade.",
-    "CUDA_build_and_import_pass": [
-      "simple-knn",
-      "diff-gaussian-rasterization-radegs",
-      "diff-gaussian-rasterization-texture"
-    ],
-    "simple_knn_CUDA_kernel_pass": true
-  }
+  "benchmark_metrics_reused": false
 }

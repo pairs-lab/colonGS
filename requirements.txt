@@ -1,6 +1,5 @@
 # Tested Python3.9 / CUDA12.6 environment. Install CUDA extensions separately.
 --extra-index-url https://download.pytorch.org/whl/cu126
---extra-index-url https://pypi.nvidia.com
 numpy==1.26.4
 scipy==1.13.1
 Pillow==11.3.0
@@ -20,6 +19,3 @@ mmcv==1.6.0
 pyyaml==6.0.3
 torch==2.6.0+cu126
 torchvision==0.21.0+cu126
-cuvs-cu12==24.8.0
-pylibraft-cu12==24.8.1
-rmm-cu12==24.8.2

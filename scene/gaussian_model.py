@@ -30,7 +30,6 @@ from utils.gaussian_isometry import LocalGaussianIsometryGraph
 from utils.node_edge_graph import NodeEdgeConsistencyGraph
 from utils.graph_forward import GraphMotionResidual, residual_statistics
 from scene.regulation import compute_plane_smoothness
-from cuvs.neighbors import ivf_flat
 
 from gaussian_renderer import render
 from utils.loss_utils import l1_loss
@@ -161,13 +160,13 @@ class GaussianModel:
                 graph.node_xyz, graph.gaussian_node_indices, graph.gaussian_node_weights)
         appearance_graph = (self.appearance_graph if graph_mode == "fixed_initial"
                             else self.deformation_graph)
-        from utils.r7_core import create
-        self.appearance_model = create(
+        if self.args.appearance_mode != 'sc16_trihead':
+            raise RuntimeError('SC16_v4_clean requires Tri-Head from Fine 1')
+        from utils.trihead import SC16TriHead
+        self.appearance_model = SC16TriHead(
             self.args, len(appearance_graph.node_xyz)).to(self._xyz.device)
-        from utils.r6_hf import initialize
-        initialize(self)
-        print("Initialized R6 appearance: node_dim={} input={} eta={} tanh={} seed={} graph={}".format(
-            self.args.node_appearance_dim, self.appearance_model.residual_mlp[0].in_features if hasattr(self.appearance_model,"residual_mlp") else "mode-specific", self.args.color_residual_scale,
+        print("Initialized SC16 Tri-Head: node_dim={} input={} eta={} tanh={} seed={} graph={}".format(
+            self.args.node_appearance_dim, self.appearance_model.trunk[0].in_features, self.args.color_residual_scale,
             self.args.color_residual_tanh, self.args.appearance_seed, graph_mode))
 
     def _query_base_node_motion(self, time):
@@ -385,8 +384,8 @@ class GaussianModel:
             start.record()
         if self.deformation_mode == "node":
             xyz, scales, rotations = self.deform_geometry_from_nodes(time)
-            if getattr(self, "stage14_capture", False):
-                self._stage14_node = xyz - points
+            if hasattr(self, "sc16_state"):
+                self._sc16_node = xyz - points
             if self.color_model == "node_residual_mlp":
                 if self.appearance_model is None:
                     raise RuntimeError("R6 appearance was not initialized or loaded")
@@ -403,21 +402,20 @@ class GaussianModel:
                 if getattr(self.args, "appearance_mode", "r6") == "r6_speccam":
                     from utils.stage3 import camera_cues
                     motion_kwargs["camera_input"] = camera_cues(xyz, camera_world_view, self.appearance_model.camera_scale)
-                if getattr(self.args, "appearance_mode", "r6") == "r6_additive_micro":
+                if self.args.appearance_mode == "sc16_trihead":
                     appearance, self._micro_offset, self._micro_raw = self.appearance_model.forward_micro(
                         time, colors, color_embedding, appearance_graph.gaussian_node_indices,
                         appearance_graph.gaussian_node_weights, self.node_mlp.position_scale)
                     if hasattr(self,'stage11_boundary'):
-                        alpha=((self.appearance_model.micro_iteration-10000)/2000.).clamp(0.,1.)
-                        self._micro_offset=alpha*.002*self.node_mlp.position_scale.detach()*self._micro_raw*(~self.stage11_boundary)[:,None]
+                        self._micro_offset = self._micro_offset * (~self.stage11_boundary)[:, None]
                     if hasattr(self, 'harmonic_nodes'):
                         self._micro_offset = self._micro_offset * self.harmonic_nodes.micro_factor()
                     xyz = xyz + self._micro_offset
                     if hasattr(self, 'harmonic_nodes'):
                         harmonic = self.harmonic_nodes.correction(time)
                         xyz = xyz + harmonic
-                        if getattr(self, "stage14_capture", False):
-                            self._stage14_node = self._stage14_node + harmonic
+                        if hasattr(self, "sc16_state"):
+                            self._sc16_node = self._sc16_node + harmonic
                 else:
                     appearance = self.appearance_model(
                         points, time, colors, color_embedding,
@@ -536,26 +534,16 @@ class GaussianModel:
 
     #     return N
 
-    def rerun_knn(self, new_points, k = 100, from_scratch=False):
-        if from_scratch:
-            xyz = self.get_xyz.detach()
-            build_params = ivf_flat.IndexParams(metric="sqeuclidean")
-            self.cuvs_index = ivf_flat.build(build_params, xyz)
-        else:
-            new_idxs = (new_points.shape[0] + torch.arange(self.get_xyz.shape[0], device='cuda'))
-            self.cuvs_index = ivf_flat.extend(self.cuvs_index, new_points.detach(), new_idxs)
+    def rerun_knn(self, *args, **kwargs):
+        raise RuntimeError('KNN99 is forbidden in SC16_v4_clean')
 
-        _, indices = ivf_flat.search(ivf_flat.SearchParams(),
-                                     self.cuvs_index, new_points.detach(),
-                                     k)
-        indices = torch.as_tensor(indices, device='cuda')[:, 1:]
-        if from_scratch:
-            self.closest_point_indices = indices
-        else:
-            self.closest_point_indices = torch.cat((self.closest_point_indices, indices), dim=0).cuda()
+    @property
+    def closest_point_indices(self):
+        raise RuntimeError('Legacy KNN99 access is forbidden; use euc16_idx or sc16_state')
 
-        #return self.closest_point_indices
-    
+    @closest_point_indices.setter
+    def closest_point_indices(self, value):
+        raise RuntimeError('Legacy KNN99 allocation is forbidden in SC16_v4_clean')
 
     def get_covariance(self, scaling_modifier = 1):
         return self.covariance_activation(self.get_scaling, scaling_modifier, self._rotation)
@@ -602,44 +590,14 @@ class GaussianModel:
         #self._deformation_table = torch.gt(torch.ones((self.get_xyz.shape[0]),device="cuda"),0)
 
         self._deformation_table = nn.Parameter(_deformation_table.requires_grad_(True))
-        self.original_normals, self.closest_point_indices = self.compute_point_cloud_normals(k=100)
+        from utils.sc16 import build_coarse_euc16
+        self.euc16_idx = build_coarse_euc16(self._xyz)
+        self.original_normals = None
 
 
 
-    def compute_point_cloud_normals(self, k=10):
-        start = time.time()
-
-        xyz = self.get_xyz.contiguous().cuda().detach()
-        
-        print("Performing k-NN search...")
-        start = time.time()
-        build_params = ivf_flat.IndexParams(metric="sqeuclidean")
-        index = ivf_flat.build(build_params, xyz)
-        distances, indices = ivf_flat.search(ivf_flat.SearchParams(),
-                                       index, xyz,
-                                       k)
-        end = time.time()
-        print(f"k-NN search completed in {end - start:.2f} seconds.")
-
-        
-        k_neighbors_indices = torch.as_tensor(indices, device='cuda' )[:, 1:]
-        
-        # neighbors = xyz[k_neighbors_indices.long()]
-
-        # neighbors = xyz[k_neighbors_indices] # [N, k, 3]
-        # neighbors_centered = neighbors - neighbors.mean(dim=1, keepdim=True)
-        
-        # covariance = torch.matmul(neighbors_centered.transpose(-2, -1), neighbors_centered) / (k - 1)
-        # _, eigenvectors = torch.linalg.eigh(covariance)
-
-        # normals = eigenvectors[..., 0]
-        # normals_normalized = torch.nn.functional.normalize(normals, dim=1, eps=1e-8)
-        
-        # all_normals = torch.cat((xyz, normals_normalized), dim=1)
-        all_normals = None
-        self.cuvs_index = index 
-            
-        return all_normals, k_neighbors_indices
+    def compute_point_cloud_normals(self, *args, **kwargs):
+        raise RuntimeError('Legacy KNN99 builder is forbidden; PCA48 SC16 builds normals after coarse')
 
     def training_setup(self, training_args):
         self.percent_dense = training_args.percent_dense
@@ -679,6 +637,9 @@ class GaussianModel:
                       'lr': getattr(self.args, 'hf_lr', 1e-4), 'name': 'r6_hf'})
         self.optimizer = torch.optim.Adam(l, lr=0.0, eps=1e-15)
         
+        self.configure_schedulers(training_args)
+
+    def configure_schedulers(self, training_args):
         self.xyz_scheduler_args = get_expon_lr_func(lr_init=training_args.position_lr_init*self.spatial_lr_scale,
                                                     lr_final=training_args.position_lr_final*self.spatial_lr_scale,
                                                     lr_delay_mult=training_args.position_lr_delay_mult,
@@ -853,7 +814,7 @@ class GaussianModel:
         self.max_radii2D = torch.zeros((self.get_xyz.shape[0]), device="cuda")
         
         if os.path.exists(os.path.join(path, "closest_point_indices.pth")):
-            self.closest_point_indices = torch.load(os.path.join(path,"closest_point_indices.pth"),map_location="cuda")
+            raise RuntimeError('SC16 checkpoint must not contain legacy KNN99')
 
         skinning_path = os.path.join(path, "skinning.pth")
         if os.path.isfile(skinning_path):
@@ -957,7 +918,8 @@ class GaussianModel:
             appearance_config = {key: getattr(self.args, key) for key in (
                 "color_model", "color_residual_scale", "color_residual_tanh",
                 "node_appearance_dim", "node_appearance_graph_mode", "appearance_seed")}
-            appearance_config["appearance_mode"] = getattr(self.args, "appearance_mode", "r6")
+            appearance_config["appearance_mode"] = self.args.appearance_mode
+            appearance_config["sc16_dataset"] = self.args.sc16_dataset
             appearance_config["r6_additive_cap"] = getattr(self.args, "r6_additive_cap", .15)
             torch.save({"format_version": 1, "config": appearance_config,
                         "state_dict": self.appearance_model.state_dict()},

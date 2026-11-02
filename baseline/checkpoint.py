@@ -7,13 +7,18 @@ from baseline.data import configure
 from utils.exact_split_branchpoint import RAW_NAMES,model_digest,digest
 
 def save(out,m,s,c,i,is_c3vd):
+    assert m.sc16_state['ema_updates']==m.fine_optimizer_steps==i
     s.save(i,'fine');(out/'cfg_args').write_text(str(c))
-    q=dict(iteration=i,exact_raw={k:getattr(m,k).detach().cpu().clone() for k in RAW_NAMES},optimizer=m.optimizer.state_dict(),
+    sc16={k:v.detach().cpu().clone() if torch.is_tensor(v) else v for k,v in m.sc16_state.items()}
+    q=dict(format='SC16_v4_clean_v1',iteration=i,fine_optimizer_steps=m.fine_optimizer_steps,
+        schedule_iteration=int(m.appearance_model.micro_iteration),metric_depth_enabled=m.metric_depth_enabled,
+        exact_raw={k:getattr(m,k).detach().cpu().clone() for k in RAW_NAMES},optimizer=m.optimizer.state_dict(),
         model_sha256=model_digest(m),active_sh_degree=m.active_sh_degree,spatial_lr_scale=m.spatial_lr_scale,is_c3vd=is_c3vd,
         stage12=m.harmonic_nodes.payload() if hasattr(m,'harmonic_nodes') else None,
-        m2={k:v.cpu() for k,v in m.stage14_ref.items()} if hasattr(m,'stage14_ref') else None,**rng_state())
+        sc16=sc16,sc16_sha256=digest(sc16),**rng_state())
     if hasattr(m,'stage11_boundary'):q.update(boundary=m.stage11_boundary.cpu(),floor=m.stage11_floor.cpu())
-    torch.save(q,out/f'fine_state_{i}.pth')
+    temporary=out/f'fine_state_{i}.pth.tmp'
+    torch.save(q,temporary);temporary.replace(out/f'fine_state_{i}.pth')
 
 def load(out,data,iteration):
     import argparse
@@ -28,14 +33,16 @@ def load(out,data,iteration):
     c.source_path=str(data);c.model_path=str(out)
     lp,hp,op,pp=groups;m=GaussianModel(c.sh_degree,hp.extract(c));s=Scene(lp.extract(c),m,load_iteration=iteration,shuffle=False)
     state=torch.load(out/f'fine_state_{iteration}.pth',map_location='cpu',weights_only=False)
+    if state.get('format')!='SC16_v4_clean_v1':raise ValueError('Expected an SC16_v4_clean checkpoint')
     with torch.no_grad():
         for k,v in state['exact_raw'].items():getattr(m,k).copy_(v.cuda())
     m.active_sh_degree=state['active_sh_degree'];m.spatial_lr_scale=state['spatial_lr_scale']
-    # Native PLY loading recomputes neighbors on the trained XYZ; M2 must retain
-    # the original Gaussian99 tensor generated before this run's coarse stage.
-    m.closest_point_indices=torch.load(out/'setup/knn99.pth',map_location='cuda',weights_only=True)
+    m.sc16_state={k:v.to(m._xyz.device).clone() if torch.is_tensor(v) else v for k,v in state['sc16'].items()}
+    m.fine_optimizer_steps=state['fine_optimizer_steps']
+    m.metric_depth_enabled=state['metric_depth_enabled']
+    assert m.sc16_state['ema_updates']==m.fine_optimizer_steps==state['iteration']
+    assert digest(m.sc16_state)==state['sc16_sha256']
     if state['stage12'] is not None:m.harmonic_nodes=HarmonicNodes.from_payload(state['stage12'],'cuda')
-    if state['m2'] is not None:m.stage14_ref={k:v.cuda() for k,v in state['m2'].items()}
     if 'boundary' in state:m.stage11_boundary=state['boundary'].cuda();m.stage11_floor=state['floor'].cuda()
     assert model_digest(m)==state['model_sha256']
     optimizer(m,c);m.optimizer.load_state_dict(state['optimizer'])

@@ -1,122 +1,85 @@
-# ColonGraph — M2_nearest16
+# ColonGraph — SC16_v4_clean
 
-Source sạch để **train từ đầu**: coarse100 bước + fine30.000 bước.
-Không kèm checkpoint, graph reference, node IDs, Gaussian cloud, cache, dataset hay kết quả thí nghiệm.
-Mọi trạng thái/model/reference của run mới đều được tạo trong thư mục output do bạn chọn.
+Rebuilt from `M2_nearest16` commit `7ab5f5f` using the supplied SC16-v4 specification.
+Fresh training: Coarse100 (100 backward passes, 99 Adam steps), then 30,000 fine
+updates. Original source at `/home/robot/colongraph_experiments/ColonGraph` is preserved.
 
-## Lấy source từ GitHub
-
-```bash
-git clone --branch baseline/m2-nearest16-final https://github.com/EBang2k4/ColonGraph.git ColonGraph_M2_final
-cd ColonGraph_M2_final
-```
-
-## Cài đặt bằng Conda
-
-Trong workspace hiện tại:
+## Runtime and data
 
 ```bash
-cd /home/robot/colongraph/ColonGraph_M2_final
+cd /home/robot/colongraph/ColonGraph-Stage18B-SC16-v4-clean
 source activate.sh
+python scripts/check_environment.py
 ```
 
-Trên máy mới:
+Local environment: `/home/robot/colongraph/.env`, Python 3.9, Torch 2.6/CUDA12.6.
+For a new machine: create `environment.yml`, activate `colongraph_sc16`, then run
+`bash scripts/install.sh`. Native extensions: simple-knn for initial scale and
+RaDe-GS rasterization. RAPIDS IVF and the texture rasterizer are not used.
 
-```bash
-conda env create -f environment.yml
-conda activate colongraph_m2
-bash scripts/install.sh
-```
+Datasets remain separate in `/home/robot/colongraph_experiments/datasets`:
 
-CUDA extensions, `simple-knn` và GLM headers đã kèm source trong `submodules/`;
-clone thông thường là đủ, không cần tải Git submodule. CUDA extensions được build từ source này. Môi trường đã kiểm tra: Python3.9,
-PyTorch2.6.0/CUDA12.6, RTX A4000. Không cần trỏ đến thư mục thí nghiệm cũ.
-LPIPS dùng pretrained perceptual networks của dependency khi chạy metrics;
-chúng không phải checkpoint ColonGraph và không được đóng gói trong source.
+- `DynamicColon/data_transverse`: 200 TRAIN + 200 supplied TEST views; 200,000
+  Gaussians from first TRAIN RGB/depth. GT `ply/` is evaluation-only.
+- `coloncrafter/c1_sigmoid2_t4_v4`: native C3VDv2 reader and input `points3d.ply`;
+  252 TRAIN + 36 TEST views, 364,500 Gaussians.
 
-## Chạy pipeline đầy đủ
+## Architecture
 
-```bash
-CUDA_VISIBLE_DEVICES=0 bash run.sh \
-  /home/robot/colongraph/datasets/DynamicColon/data_transverse \
-  output/data_transverse --geometry
-
-CUDA_VISIBLE_DEVICES=1 bash run.sh \
-  /home/robot/colongraph/datasets/DynamicColon/data_rectum \
-  output/data_rectum --geometry
-
-CUDA_VISIBLE_DEVICES=0 bash run.sh \
-  /home/robot/colongraph/ColonSplat_data/data/coloncrafter/c1_sigmoid2_t4_v4 \
-  output/sigmoid2
-```
-
-`run.sh` lần lượt train → render TEST → metrics → lookatcamera. Output phải là
-thư mục mới. `--geometry` chỉ dùng cho DynamicColon để đo CH/HD95 sau training.
-
-Chạy từng bước, giao diện tương tự ColonSplat:
-
-```bash
-python train.py -s /path/to/dataset -m output/scene
-python render.py -s /path/to/dataset -m output/scene --skip_train --skip_video
-python metrics.py -s /path/to/dataset -m output/scene
-python render_lookat_cameras.py -s /path/to/dataset -m output/scene
-python test_geometry.py -s /path/to/DynamicColon -m output/scene
-```
-
-`--iteration` của render/metrics mặc định chọn checkpoint cuối trong **run mới**.
-`--max_frames 2` chỉ là probe. CLI train không có tham số input checkpoint/resume.
-
-## Dataset và khởi tạo
-
-DynamicColon cần `transforms.json`, `img/`, `depth/`, cùng `test/transforms.json`,
-`test/img/`, `test/depth/`. Toàn bộ ảnh root dùng TRAIN; thư mục `test/` chỉ dùng TEST.
-Khởi tạo200.000 Gaussian từ RGB/depth frame TRAIN đầu, không đọc GT `ply/` khi train.
-GT PLY chỉ được đọc bởi metrics khi bật `--geometry`. Lookat dùng `lookat_cams/` của dataset.
-
-C3VDv2 giữ reader và split gốc ColonSplat (`color/`, `depth/`, `pose.txt`, 1/8 frame TEST).
-`points3d.ply` nếu có là point cloud **đầu vào của dataset**, không phải model checkpoint;
-reader dùng như ColonSplat gốc. Nếu thiếu, điểm được dựng lại từ RGB/depth/pose,
-không ghi ngược vào dataset. Số Gaussian theo point cloud đầu vào; sigmoid2 chuẩn có364.500.
-C3VD lookat là10 camera overview được tạo từ geometry của run mới, không có matched GT.
-
-## Các giai đoạn tự dựng
-
-| Mốc | Thao tác |
+| Stage | Behavior |
 |---|---|
-| Coarse100 | Tối ưu raw Gaussian từ RGB/depth; tạo Gaussian KNN99 ban đầu |
-| Sau coarse | Tạo2.000 FPS appearance K4 và geometry; C3VD thêm400 importance geometry node |
-| Fine2k | Dựng mới E4/G3 surface graph, sửa K4 tối thiểu và trajectory gating từ TRAIN |
-| Fine5k | Dựng mới spatial-only J8 candidates; học skinning+KL0,01, ramp5k→6k |
-| Fine10k | Một lượt TRAIN đóng băng để chọn harmonic node, tối đa150; tạo M2 nearest16 |
-| Fine10k→30k | Joint geometry/appearance với M2; harmonic handshake500 bước |
+| Before coarse | Exact CPU cKDTree Euc16; legacy KNN99 entry points hard-fail |
+| Coarse100 | RGB/depth + Euc16 centroid smoothing; final backward handed to fine |
+| After coarse | Geometry K4: 2000 FPS, +400 importance on C3VD; appearance: fixed2000 K4 |
+| SC16 setup | KD-tree48, PCA16 normals, soft K4 overlap, ranked16, selected eighth-distance bandwidth |
+| Fine1 | Standalone Tri-Head 37→64→64 with gain/additive/micro; 23,177 parameters; EMA M2 |
+| After 2k | ALL16 SC16 → shared K4 filter → Dijkstra6 → symmetric G3, 16-TRAIN motion gate, K4 repair |
+| After 5k | Spatial connected-growth J8, ramp to6k, new prior mass≤0.2, KL0.01 |
+| After10k | Frozen all-TRAIN selector, ≤150 zero-init U8 controllers; handshake to10.5k |
+| Every fine update | Backward/finite/clip → opacity policy → Adam → EMA exactly once |
+| Checkpoints | 10k/20k/30k: raw model, Adam, graph, Tri-Head, U8, EMA and update count |
 
-M2 lấy16 cạnh gần nhất **trong99 ứng viên ban đầu**, sắp theo XYZ hiện tại tại10k;
-weights isotropic và reference edges được khóa từ chính run này. Loss0,01 gồm ba
-field riêng: node+harmonic, effective micro, canonical edge. Giữ công thức gốc:
-DynamicColon gamma1 interior/0 peripheral mask; C3VD gamma1; không dùng Stage16 surface kernel.
+SC16 indices, weights and bandwidth stay fixed throughout. M2 is
+`0.01*(E_node + E_micro + E_canon)`, with weighted barycentric canonical drift
+relative to EMA (rate0.005). No static edge reference, frame-0 ray, CovTransport
+or EyeLight. Appearance and existing Adam parameters are never replaced at10k.
 
-Geometry và appearance đều học đến30k. Appearance luôn2.000 node K4 cố định,
-R6 + Additive025 + MicroDisp ở nhánh cuối. DynamicColon giữ R6 đến10k rồi thêm
-hai zero heads; C3VD dùng Additive/Micro từ fine1 theo protocol P. DynamicColon
-chỉ áp opacity floor mỗi bước trên transverse; rectum không có step floor.
-Hyperparameters cơ sở nằm trong `configs/m2.json`; lịch theo modality nằm trong source.
+Dynamic Micro is zero through10k, ramps to `0.002*a` at12k, and is masked at the
+boundary determined at10k. C3VD Micro is zero through6k and ramps to `0.005*a`
+at10k. `a` is the fixed scalar maximum bbox half-extent inherited from NodeMLP;
+the bound applies to each coordinate. Raw Micro penalty0.001, U8 penalty0.0001.
 
-## Output và kiểm tra
-
-Model được lưu tại `point_cloud/iteration_*` và `fine_state_*.pth` trong output;
-`setup/` chứa các graph/reference/selector được tạo trong run mới. Render xuất
-RGB, canonical-only RGB, depth PNG/raw NPY, GT, video và camera manifests.
-Metrics gồm PSNR, SSIM, LPIPS-A/V, depth MSE, FPS, và CH/HD95 khi có metric GT.
-C3VD chỉ báo normalized estimated-prior depth, không có CH/HD95 GT.
+## Preflight and training
 
 ```bash
-# Kiểm tra nhanh TẤT CẢ chuyển giai đoạn, không phải benchmark30k.
-python train.py -s /path/to/dataset -m /tmp/m2_smoke --smoke
+python -B -m unittest discover -s tests -v
+python -B scripts/preflight_sc16.py --output /tmp/sc16_preflight.json
 
-# Kiểm tra source không lẫn checkpoint/results/cache.
-python scripts/verify_source.py
+CUDA_VISIBLE_DEVICES=0 python -B train.py \
+  -s /home/robot/colongraph_experiments/datasets/DynamicColon/data_transverse \
+  -m /tmp/sc16_transverse_smoke --smoke
+python -B scripts/preflight_sc16.py --cold-only \
+  --run-dir /tmp/sc16_transverse_smoke \
+  --dataset /home/robot/colongraph_experiments/datasets/DynamicColon/data_transverse \
+  --output /tmp/sc16_transverse_cold.json
+
+# Full30k pilots on GPU0 and GPU1; output directory must be new.
+bash scripts/train_two_gpus.sh /home/robot/colongraph/experiments/sc16_v4_clean/run_01
 ```
 
-Smoke chạy100 coarse +12 fine updates và nén các mốc lịch để kiểm tra G3/J8/selector/M2.
-Bản source đã được kiểm tra smoke trên transverse, rectum, sigmoid2 và cold reload
-model/Adam/harmonic. Chưa train full30k bằng bản source mới; không gán metrics của run cũ cho nó.
+Smoke runs100 coarse backward passes and12 actual fine optimizer updates with
+compressed event schedules. It is not a30k quality benchmark. Native preflight
+checks tensor-exact EMA/Adam cold reload, finite rendering, immutable SC16,
+U8 zero-shock and no evaluation-time EMA update. See `SC16_PILOT.md` for actual
+validation. Historical metrics from the supplied description are not results
+of this rebuild.
+
+Single scene train→render→metrics→lookat:
+
+```bash
+CUDA_VISIBLE_DEVICES=0 bash run.sh /path/to/scene /path/to/new/output
+```
+
+Add `--geometry` only for DynamicColon GT geometry evaluation. `train.py` alone
+ends after checkpoint saving. Configuration: `configs/sc16_v4_clean.json`.
+Experiments and environment files stay outside this source directory.

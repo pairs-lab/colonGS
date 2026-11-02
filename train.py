@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 
 def main():
-    p=argparse.ArgumentParser(description='Train M2_nearest16 from scratch: RGB/depth coarse100 + fine30k. No input checkpoints.')
+    p=argparse.ArgumentParser(description='Train SC16_v4_clean from scratch: RGB/depth coarse100 + fine30k. No input checkpoints.')
     p.add_argument('-s','--source_path',type=Path,required=True)
     p.add_argument('-m','--model_path',type=Path,required=True)
     p.add_argument('--iterations',type=int,default=30000)

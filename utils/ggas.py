@@ -83,7 +83,8 @@ def add_optimizer(model):
 
 def initialize(model,output):
     if model.args.ggas_variant=='none':return
-    if model.args.geometry_regularizer!='knn99' or model.args.geometry_study_refresh!='none':raise ValueError('GGAS requires unchanged KNN99/fixed candidates')
+    if model.args.geometry_regularizer!='sc16' or model.args.geometry_study_refresh!='none':
+        raise ValueError('SC16 J8 requires frozen SC16 and fixed graph candidates')
     if model.args.ggas_variant=='A_BASE':return
     if model.skinning is not None:return
     p=torch.load(model.args.ggas_candidates,map_location=model._xyz.device,weights_only=True)

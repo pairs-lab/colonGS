@@ -158,9 +158,9 @@ def render(viewpoint_camera, pc, pipe, bg_color : torch.Tensor, scaling_modifier
             "radii": radii,
             "transformed_points": means3D_final,
             "g2g_scales": scales_final_flat,
-            "g2g_node": getattr(pc, "_stage14_node", None) if getattr(pc, "stage14_capture", False) else None,
+            "g2g_node": getattr(pc, "_sc16_node", None) if hasattr(pc, "sc16_state") else None,
             "transformed_color": color_final,
             "dcol": dcol,
             "hf_residual": hf_residual,
-            "micro_offset": getattr(pc, "_micro_offset", None) if stage == "fine" and getattr(pc.args, "appearance_mode", "") == "r6_additive_micro" else None,
-            "micro_raw": getattr(pc, "_micro_raw", None) if stage == "fine" and getattr(pc.args, "appearance_mode", "") == "r6_additive_micro" else None}
+            "micro_offset": getattr(pc, "_micro_offset", None) if stage == "fine" and getattr(pc.args, "appearance_mode", "") == "sc16_trihead" else None,
+            "micro_raw": getattr(pc, "_micro_raw", None) if stage == "fine" and getattr(pc.args, "appearance_mode", "") == "sc16_trihead" else None}

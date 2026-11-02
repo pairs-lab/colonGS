@@ -100,8 +100,8 @@ def repair_gaussian_k4_minimal(gaussian_xyz, node_xyz, original_indices,
     fallback = torch.zeros(len(original_indices), dtype=torch.bool)
 
     for gaussian_index in disconnected:
-        old = original_indices[gaussian_index].detach().cpu().tolist()
-        old_weights = original_weights[gaussian_index].detach().cpu()
+        old = indices_cpu[gaussian_index].tolist()
+        old_weights = weights_cpu[gaussian_index]
         anchor = old[int(old_weights.argmax())]
 
         old_set = set(old)
@@ -124,7 +124,7 @@ def repair_gaussian_k4_minimal(gaussian_xyz, node_xyz, original_indices,
         point = xyz_cpu[gaussian_index]
         for pool in pools:
             while len(selected) < 4:
-                eligible = [node for node in pool if node not in selected and
+                eligible = [node for node in sorted(pool) if node not in selected and
                             any(node in adjacency[current] for current in selected)]
                 if not eligible:
                     break

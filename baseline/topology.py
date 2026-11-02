@@ -1,4 +1,4 @@
-"""Pure E4 surface topology builder; no saved reference inputs."""
+"""SC16 surface proxy -> geodesic six-neighbor undirected node graph."""
 import itertools
 import numpy as np
 import torch
@@ -78,8 +78,15 @@ def make_graph(node_xyz, keys, weights, topology, metadata):
         topology, metadata)
 
 def build_gaussian_surface(xyz, gaussian_knn, k4):
-    node_count = int(k4.max())+1
-    candidate = gaussian_knn[:, :12].long()
+    if gaussian_knn.shape != (len(xyz), 16):
+        raise ValueError("G3 requires all 16 frozen SC16 columns, shape [N,16]")
+    if gaussian_knn.dtype not in (torch.int32, torch.int64):
+        raise ValueError("SC16 indices must be integer Gaussian IDs")
+    if k4.shape != (len(xyz), 4):
+        raise ValueError("G3 requires main geometry K4 with shape [N,4]")
+    if (gaussian_knn < 0).any() or (gaussian_knn >= len(xyz)).any():
+        raise ValueError("SC16 contains an invalid Gaussian ID")
+    candidate = gaussian_knn.long()
     rows = torch.arange(len(xyz))[:, None].expand_as(candidate)
     overlap = torch.empty_like(candidate)
     chunk = 32768
@@ -99,6 +106,12 @@ def build_gaussian_surface(xyz, gaussian_knn, k4):
 
 def build_e4(xyz, node_xyz, k4, k4_weights, gaussian_knn, return_geodesic=False):
     node_count = len(node_xyz)
+    if node_count < 7:
+        raise ValueError("Dijkstra6 requires at least seven geometry nodes")
+    if k4.shape != k4_weights.shape or not torch.isfinite(k4_weights).all():
+        raise ValueError("Main geometry K4 indices and finite weights must match")
+    if any(t.device.type != "cpu" for t in (xyz, node_xyz, k4, k4_weights, gaussian_knn)):
+        raise ValueError("SC16 G3 topology is constructed on CPU")
     surface_edges, overlap = build_gaussian_surface(xyz, gaussian_knn, k4)
     dominant = k4.gather(1, k4_weights.argmax(1, keepdim=True)).squeeze(1)
     left, right = dominant[surface_edges[0]], dominant[surface_edges[1]]
@@ -154,7 +167,8 @@ def build_e4(xyz, node_xyz, k4, k4_weights, gaussian_knn, return_geodesic=False)
     final_edges = edge_tensors(keys, node_count)
     euclidean = (node_xyz[final_edges[0]]-node_xyz[final_edges[1]]).norm(dim=1)
     metadata = {
-        "gaussian_candidate_k": 12, "minimum_shared_k4": 1,
+        "gaussian_candidate_k": 16, "gaussian_candidate_source": "frozen_sc16_all16",
+        "minimum_shared_k4": 1, "symmetric": True,
         "gaussian_surface_edges": int(surface_edges.shape[1]),
         "gaussian_surface_shared_k4": {
             str(value): float((overlap == value).float().mean()) for value in range(1, 5)},
