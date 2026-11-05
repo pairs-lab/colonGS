@@ -176,6 +176,7 @@ def compute_sc16_m2_loss(
     d_micro_eff: Optional[torch.Tensor],
     sc16_state: dict,
     weight: float = 0.01,
+    coherence: float = 1.0,
 ) -> tuple[torch.Tensor, dict]:
     """EMA self-anchored M2 with frozen SC16, including both node layers.
 
@@ -215,7 +216,7 @@ def compute_sc16_m2_loss(
             e_micro = e_micro + (w * diff.square().sum(dim=-1)).sum()
 
     e_canon, e_node, e_micro = e_canon / n_points, e_node / n_points, e_micro / n_points
-    return weight * (e_node + e_micro + e_canon), {
+    return weight * (coherence * (e_node + e_canon) + e_micro), {
         "E_node": e_node.detach(),
         "E_micro": e_micro.detach(),
         "E_canon": e_canon.detach(),
@@ -226,7 +227,7 @@ def compute_sc16_m2_loss(
 def update_sc16_ema(
     xyz_canon: torch.Tensor,
     sc16_state: dict,
-    eta: float = 0.005,
+    eta: float = 0.002,
     *,
     fine_iteration: Optional[int] = None,
 ) -> None:

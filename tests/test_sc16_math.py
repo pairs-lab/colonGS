@@ -157,7 +157,7 @@ class SC16MathTests(unittest.TestCase):
         frozen = {k: state[k].clone() for k in ("sc16_idx", "w_surf", "sigma8_squared")}
         post_adam = xyz.detach() + 0.1
         update_sc16_ema(post_adam, state, fine_iteration=1)
-        torch.testing.assert_close(state["x_ema"], xyz.detach() * 0.995 + post_adam * 0.005)
+        torch.testing.assert_close(state["x_ema"], xyz.detach() * 0.998 + post_adam * 0.002)
         self.assertFalse(state["x_ema"].requires_grad)
         self.assertEqual(state["ema_updates"], 1)
         first_anchor = state["x_ema"].clone()

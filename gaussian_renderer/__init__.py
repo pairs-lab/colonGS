@@ -89,6 +89,7 @@ def render(viewpoint_camera, pc, pipe, bg_color : torch.Tensor, scaling_modifier
                                                                             rotations, opacity, colors_precomp, time, color_emb,
                                                                             camera_world_view=viewpoint_camera.world_view_transform)
     
+    log_scale_dynamic = scales_final
     scales_final = pc.scaling_activation(scales_final)
 
     if override_scales is not None:
@@ -158,6 +159,7 @@ def render(viewpoint_camera, pc, pipe, bg_color : torch.Tensor, scaling_modifier
             "radii": radii,
             "transformed_points": means3D_final,
             "g2g_scales": scales_final_flat,
+            "log_scale_dynamic": log_scale_dynamic,
             "g2g_node": getattr(pc, "_sc16_node", None) if hasattr(pc, "sc16_state") else None,
             "transformed_color": color_final,
             "dcol": dcol,

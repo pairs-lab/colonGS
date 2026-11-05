@@ -164,7 +164,7 @@ class GaussianModel:
             raise RuntimeError('SC16_v4_clean requires Tri-Head from Fine 1')
         from utils.trihead import SC16TriHead
         self.appearance_model = SC16TriHead(
-            self.args, len(appearance_graph.node_xyz)).to(self._xyz.device)
+            self.args, len(appearance_graph.node_xyz), len(self._xyz)).to(self._xyz.device)
         print("Initialized SC16 Tri-Head: node_dim={} input={} eta={} tanh={} seed={} graph={}".format(
             self.args.node_appearance_dim, self.appearance_model.trunk[0].in_features, self.args.color_residual_scale,
             self.args.color_residual_tanh, self.args.appearance_seed, graph_mode))
@@ -406,13 +406,11 @@ class GaussianModel:
                     appearance, self._micro_offset, self._micro_raw = self.appearance_model.forward_micro(
                         time, colors, color_embedding, appearance_graph.gaussian_node_indices,
                         appearance_graph.gaussian_node_weights, self.node_mlp.position_scale)
-                    if hasattr(self,'stage11_boundary'):
-                        self._micro_offset = self._micro_offset * (~self.stage11_boundary)[:, None]
                     if hasattr(self, 'harmonic_nodes'):
                         self._micro_offset = self._micro_offset * self.harmonic_nodes.micro_factor()
                     xyz = xyz + self._micro_offset
                     if hasattr(self, 'harmonic_nodes'):
-                        harmonic = self.harmonic_nodes.correction(time)
+                        harmonic = self.harmonic_nodes.correction(time) * self.appearance_model.micro_gate[:,None]
                         xyz = xyz + harmonic
                         if hasattr(self, "sc16_state"):
                             self._sc16_node = self._sc16_node + harmonic
@@ -919,7 +917,6 @@ class GaussianModel:
                 "color_model", "color_residual_scale", "color_residual_tanh",
                 "node_appearance_dim", "node_appearance_graph_mode", "appearance_seed")}
             appearance_config["appearance_mode"] = self.args.appearance_mode
-            appearance_config["sc16_dataset"] = self.args.sc16_dataset
             appearance_config["r6_additive_cap"] = getattr(self.args, "r6_additive_cap", .15)
             torch.save({"format_version": 1, "config": appearance_config,
                         "state_dict": self.appearance_model.state_dict()},

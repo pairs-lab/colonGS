@@ -27,6 +27,6 @@ def main():
     actual={str(p.relative_to(ROOT)) for p in paths if p.name!='SOURCE_MANIFEST.json'}
     assert actual==set(manifest['files']), 'Source file list differs from manifest'
     for name,h in manifest['files'].items():assert sha(ROOT/name)==h,name
-    print(f"PASS: {len(manifest['files'])} source files; no checkpoints/results/caches")
+    print(f"PASS: {len(manifest['files'])} packaged files; no binary checkpoints/caches")
 
 if __name__=='__main__':main()

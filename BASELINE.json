@@ -1,30 +1,17 @@
 {
-  "baseline": "SC16_v4_clean",
-  "source_baseline": "M2_nearest16",
-  "source_commit": "7ab5f5f",
-  "fresh_training": true,
-  "coarse_forward_backward": 100,
-  "coarse_optimizer_steps": 99,
-  "fine_iterations": 30000,
-  "geometry": "2000 FPS DynamicColon; 2000 FPS + 400 importance C3VDv2; G3@2000; spatial J8@5000",
-  "appearance": "SC16TriHead from Fine1; 2000 fixed K4 nodes; 23177 parameters",
-  "coarse_regularizer": "Euclidean16 centroid lambda=0.01",
-  "geometry_regularizer": "fixed PCA48 SC16; EMA M2 lambda=0.01 from Fine1",
-  "ema": {
-    "rate": 0.005,
-    "after_each_fine_optimizer_step": true,
-    "checkpointed": true
-  },
-  "harmonic": {
-    "build_after": 10000,
-    "maximum_controllers": 150,
-    "ramp": [
-      10000,
-      10500
-    ],
-    "coefficient_weight": 0.0001
-  },
-  "legacy_knn99": false,
-  "legacy_appearance_migration": false,
-  "dataset_provided_separately": true
+  "baseline": "SC16_v6_clean_plus",
+  "source": "ColonGraph-SC16-v6-clean-unified",
+  "coarse_Adam_updates": 100,
+  "fine_Adam_updates": 30000,
+  "geometry": "2000 deterministic FPS",
+  "appearance": "2000 fixed FPS K4,37->96->96",
+  "EMA_rate": ".002*(1-gamma)+.004*gamma",
+  "config": "configs/sc16_v6_clean_plus.json",
+  "audit": "docs/v6_clean_plus_audit.md",
+  "gamma": "1/(1+r100^4),once after coarse,TRAIN only",
+  "boundary_targets": [
+    "Micro",
+    "U8 displacement",
+    "J8 residual logits"
+  ]
 }

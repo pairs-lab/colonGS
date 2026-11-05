@@ -17,6 +17,7 @@ class AdaptiveSkinning(nn.Module):
         self.register_buffer('initial',initial.detach().clone())
         self.register_buffer('target',target.detach().clone())
         self.register_buffer('phase',target.new_zeros(()))
+        self.register_buffer('residual_scale',target.new_ones((len(target),1)))
         self.ramp_end=int(ramp_end)
         self.delta=nn.Parameter(torch.zeros_like(target)) if learned else None
         self.bounded=bool(bounded)
@@ -47,7 +48,7 @@ class AdaptiveSkinning(nn.Module):
         p=self.prior()
         if self.delta is None:return p
         logp=torch.where(p>0,p.clamp_min(1e-38).log(),torch.full_like(p,-torch.inf))
-        return torch.softmax(logp+self.corrections(),dim=-1)
+        return torch.softmax(logp+self.residual_scale*self.corrections(),dim=-1)
 
     def kl(self):
         if self.delta is None:return self.target.new_zeros(())
