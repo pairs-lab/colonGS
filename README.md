@@ -1,37 +1,148 @@
-# colongraph_final — SC16_v6_clean_plus
+# ColonGraph
 
-Bản final đóng gói từ đúng source đã chạy pilot seed0,100 coarse+30000 fine. Mã huấn luyện, rendering, loss, topology và cấu hình giữ nguyên byte-for-byte; xem `docs/PACKAGE_PROVENANCE.json`. Tên baseline/checkpoint vẫn là SC16_v6_clean_plus để giữ tương thích.
+**Surface-aware graph-guided Gaussian splatting for dynamic colonoscopy reconstruction.**
 
-## Vị trí và nội dung
+ColonGraph represents a dynamic scene with canonical 3D Gaussians controlled by a sparse deformation graph. Surface-aware neighborhoods encourage coherent motion along the colon wall, while learned node blending, harmonic motion and a shared appearance–micro network recover local deformation and time-varying color.
 
-- Source dùng chính: `/home/robot/thanhnc/colongraph/colongraph_final`.
-- Miniconda đã cài: `/home/robot/thanhnc/colongraph/.env` (không phải virtualenv).
-- Dataset gốc: `/home/robot/thanhnc/colongraph_experiments/datasets`.
-- Checkpoint30k, point_cloud và render/metric của hai pilot được giữ ở `/home/robot/thanhnc/colongraph/experiments/sc16_v6_clean_plus/run_01`.
-- Báo cáo pilot được chép vào `docs/reports/sc16_v6_clean_plus/`.
-- Bản đóng gói tar.gz chứa source, CUDA extension source, config, kiểm thử, chứng cứ và tài liệu; không nhúng dataset, Miniconda hay checkpoint nặng.
-- `docs/CHECKPOINTS.json` trỏ đến checkpoint đã giữ. Toàn bộ clean_unified được giữ để so sánh.
+## Overview
 
-## Chạy một scene mới
+- **Sparse geometry control:** 2,000 control nodes predict translation, rotation and scale with a shared position–time MLP.
+- **Surface-aware motion:** a fixed 16-neighbor Gaussian graph supports structural regularization; graph message passing refines node translations.
+- **Learned blending:** each Gaussian starts with four control nodes and expands to eight graph-connected nodes with trainable blending weights.
+- **Appearance and local detail:** a shared 96-channel network predicts RGB gain, RGB bias and bounded micro displacement. A separate fixed graph contains 2,000 appearance nodes.
+- **Unified optimization:** relative-depth supervision and continuous schedules are shared across supported datasets.
 
-Chọn thư mục output mới trên ổ data_00. Ví dụ DynamicColon:
+## Installation
 
-```bash
-cd /home/robot/thanhnc/colongraph/colongraph_final
-CUDA_VISIBLE_DEVICES=0 bash run.sh   /home/robot/thanhnc/colongraph_experiments/datasets/DynamicColon/data_transverse   /media/robot/data_00/colongraph_experiments/full_scenes/transverse_seed0 --geometry
-```
-
-Ví dụ C3VD/coloncrafter:
+### Clone the repository
 
 ```bash
-CUDA_VISIBLE_DEVICES=1 bash run.sh   /home/robot/thanhnc/colongraph_experiments/datasets/coloncrafter/c1_sigmoid2_t4_v4   /media/robot/data_00/colongraph_experiments/full_scenes/sigmoid2_seed0
+git clone https://github.com/pairs-lab/colonGS.git
+cd colonGS
 ```
 
-Mỗi lệnh dùng seed0,100 coarse+30000 fine rồi cold reload, metric toàn bộ TEST và render TRAIN/TEST. `--geometry` đọc GT PLY DynamicColon chỉ trong đánh giá. Không dùng cờ này cho scene không có GT PLY. Không thay output thành thư mục run cũ. Chạy tối đa một scene mỗi GPU; các scene tiếp theo xếp tuần tự trên GPU đó. Đây là hướng dẫn chuẩn bị, chưa khởi chạy full scene.
+### Create the environment
 
-Để chạy nền: dùng `nohup env CUDA_VISIBLE_DEVICES=0 bash run.sh ... > /absolute/logfile.log 2>&1 &`. File metric cuối ở `evaluation/iteration_30000_clean_plus/summary.json`; tình trạng train ở `status.json`.
+The tested setup uses **Linux, Miniconda, Python 3.9, PyTorch 2.6.0 and CUDA 12.6**. An NVIDIA GPU and CUDA compiler are required.
 
-## Kiểm chứng và môi trường
+```bash
+conda env create -f environment.yml
+conda activate colongraph
+bash scripts/install.sh
+```
+
+The installer builds the bundled [RaDe-GS](https://github.com/HKUST-SAIL/RaDe-GS) rasterizer and `simple-knn` extensions. Their source and GLM headers are included; a recursive clone is unnecessary.
+
+Check the installation:
+
+```bash
+python -B scripts/check_environment.py
+```
+
+For an existing Conda environment, activate it first or set `COLONGRAPH_CONDA_PREFIX` to its absolute path. See [installation notes](docs/installation.md) for CUDA/compiler troubleshooting.
+
+## Data preparation
+
+ColonGraph supports **C3VDv2, DynamicColon and prepared EndoMapper sequences**. The C3VDv2/DynamicColon data used by ColonSplat is available on [Zenodo](https://zenodo.org/records/18763383). Download the datasets separately and follow their license terms.
+
+```text
+datasets/
+├── C3VDv2/<scene>/
+│   ├── color/
+│   ├── depth/
+│   ├── pose.txt
+│   └── points3d.ply          # optional initialization cloud
+├── DynamicColon/<scene>/
+│   ├── img/
+│   ├── depth/
+│   ├── ply/pc_0001.ply ...
+│   ├── transforms.json
+│   └── test/
+│       ├── img/
+│       ├── depth/
+│       └── transforms.json
+└── EndoMapper/<scene>/
+    ├── color/
+    ├── depth/
+    ├── pose.txt
+    └── dataset.json
+```
+
+The entry point selects the appropriate adapter from the input files:
+
+| Dataset | Initialization | Evaluation split |
+|---|---|---|
+| C3VDv2 | Supplied input cloud, or native first-frame RGB-D backprojection | Native every-eighth holdout convention |
+| DynamicColon | All vertices from the first supplied GT PLY | Root TRAIN160; separate TEST200 |
+| EndoMapper | First TRAIN RGB-D backprojection using prepared camera metadata | TRAIN/TEST assignments in `dataset.json` |
+
+EndoMapper requires calibrated, rectified images, camera poses and prepared depth priors; raw recordings cannot be passed directly to training. See [dataset formats](docs/datasets.md) for the exact conventions, validation commands and initialization details.
+
+## Training, evaluation and rendering
+
+Run the complete pipeline with a new output directory:
+
+```bash
+# C3VDv2
+CUDA_VISIBLE_DEVICES=0 bash run.sh \
+    datasets/C3VDv2/c1_sigmoid2_t4_v4 outputs/c1_sigmoid2
+
+# DynamicColon
+CUDA_VISIBLE_DEVICES=0 bash run.sh \
+    datasets/DynamicColon/data_transverse outputs/transverse
+
+# Prepared EndoMapper
+CUDA_VISIBLE_DEVICES=0 bash run.sh \
+    datasets/EndoMapper/seq033_cluster07 outputs/seq033
+```
+
+Each command trains from scratch with **seed 0, 100 coarse steps and 30,000 fine steps**, verifies both saved checkpoints, computes full TEST metrics and exports TRAIN/TEST RGB/depth renderings. Use one scene per GPU. Existing output directories are rejected to prevent accidental replacement.
+
+The shared settings are in [configs/colongraph.json](configs/colongraph.json). Checkpoints are saved at fine steps **1,000 and 30,000**; graph and initialization statistics are saved separately.
+
+To run individual phases:
+
+```bash
+source activate.sh
+
+python -B tools/entry.py train \
+    -s datasets/DynamicColon/data_transverse -m outputs/transverse
+
+python -B tools/entry.py cold \
+    -s datasets/DynamicColon/data_transverse -m outputs/transverse --iteration 30000
+
+python -B tools/entry.py metrics \
+    -s datasets/DynamicColon/data_transverse -m outputs/transverse --iteration 30000
+
+python -B tools/entry.py render \
+    -s datasets/DynamicColon/data_transverse -m outputs/transverse --iteration 30000
+```
+
+Always use `tools/entry.py` for dataset-aware commands, including checkpoint evaluation. Use `render --skip_train` to export TEST only. Additional controls are described in [training and outputs](docs/training.md).
+
+## Outputs and evaluation
+
+```text
+outputs/<scene>/
+├── fine_state_1000.pth
+├── fine_state_30000.pth
+├── point_cloud/
+├── setup/
+├── status.json
+├── runtime.json
+├── evaluation/iteration_30000_colongraph/
+│   ├── summary.json
+│   ├── per_view.jsonl
+│   └── timing.json
+├── train/ours_30000/
+└── test/ours_30000/
+```
+
+Evaluation reports PSNR, fold-region PSNR, SSIM, AlexNet/VGG LPIPS, normalized depth error, fold depth error, TRAIN PSNR, rendering FPS and peak allocated GPU memory. DynamicColon additionally reports raw depth MSE, Chamfer distance and directional HD95.
+
+Depth priors for real sequences are not metric ground truth. DynamicColon geometry is reported in native scene coordinates. See [evaluation conventions](docs/evaluation.md) for masks, metric definitions and timing scope.
+
+## Validation
 
 ```bash
 source activate.sh
@@ -39,21 +150,12 @@ python -B scripts/verify_source.py
 python -B -m unittest discover -s tests -v
 ```
 
-32 kiểm thử có fixture tham chiếu trong `tests/fixtures/v5_refine`, không cần source nhánh cũ. `docs/environment/` lưu cấu hình môi trường hiện tại để đối chiếu. Để cài trên máy mới, tạo Conda từ `environment.yml`, kích hoạt và chạy `bash scripts/install.sh`; CUDA extension cần biên dịch theo máy. Pip freeze là bản ghi provenance có thể chứa đường dẫn máy cũ, không dùng như hướng dẫn cài portable.
+The package includes a source checksum manifest and tests for surface graphs, graph message passing, learned blending, relative-depth supervision and motion schedules. Checkpoint verification restores model and optimizer state and checks finite TRAIN/TEST renders.
 
-## Protocol và kết quả
+## Acknowledgements
 
-Geometry2000FPS, appearance2000FPS, G3@2k, J8@5k, U8=150@10k, SC16 cố định; một gamma_auto cho cả hai scene. Bốn nhóm điều chỉnh depth/flatness, boundary+EMA/M2, RGB/fold và node setup được ghi đầy đủ trong `docs/v6_clean_plus_audit.md`.
+This implementation builds on publicly available work from [ColonSplat](https://github.com/wMito/ColonSplat), [RaDe-GS](https://github.com/HKUST-SAIL/RaDe-GS) and [3D Gaussian Splatting](https://github.com/graphdeco-inria/gaussian-splatting). We thank their authors and the dataset providers. Please cite the corresponding publications when using their methods or data.
 
-| Metric | transverse | sigmoid2 |
-|---|---:|---:|
-| TEST PSNR |34.318835|29.254180|
-| Fold RGB PSNR |29.002844|30.781328|
-| LPIPS_A |0.209412|0.353608|
-| Depth MSE raw (metric GT) |0.021173|N/A|
-| CH |0.069321|N/A|
-| HD95 |0.585474|N/A|
+## License
 
-PSNR/Fold tăng ở cả hai cảnh so với clean_unified. CH giảm, nhưng chưa đạt mục tiêu .068; HD95 tăng từ .569953 lên .585474 và chưa đạt mục tiêu .55. Đóng gói final không có nghĩa mọi target đã đạt. Depth C3VD là prior ước lượng, không phải GT metric.
-
-Báo cáo/source/log cũ đã lưu nén trước khi dọn; xem hồ sơ cleanup tại thư mục archives bên cạnh source final. Checkpoint và render cũ được xóa để lấy dung lượng; archive báo cáo không thay thế checkpoint.
+See [LICENSE](LICENSE). Bundled third-party components retain their own license terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Datasets, pretrained weights, experiment outputs and Conda environments are distributed separately.

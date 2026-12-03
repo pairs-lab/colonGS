@@ -32,6 +32,39 @@ def fixture():
 
 
 class SC16GraphTests(unittest.TestCase):
+    def test_connected_graph_matches_reference_fingerprint(self):
+        import hashlib,json
+        expected=json.loads((Path(__file__).parent/'fixtures/graph_reference.json').read_text())
+        graph,distances=build_e4(*fixture(),return_geodesic=True)
+        values=dict(distances=distances,edge_indices=graph.edge_indices,edge_weights=graph.edge_weights)
+        for name,value in values.items():
+            actual=hashlib.sha256(value.contiguous().numpy().tobytes()).hexdigest()
+            self.assertEqual(actual,expected[name],name)
+
+    def test_disconnected_surface_preserves_components_through_j8(self):
+        x, z, ids, w, sc = fixture()
+        n, m = len(x), len(z)
+        args = (torch.cat((x, x+100)), torch.cat((z, z+100)),
+                torch.cat((ids, ids+m)), torch.cat((w, w)), torch.cat((sc, sc+n)))
+        graph, distances = build_e4(*args, return_geodesic=True)
+        self.assertTrue(torch.isinf(distances[:m, m:]).all())
+        self.assertTrue(torch.isfinite(graph.edge_weights).all())
+        self.assertEqual(graph.metadata['surface_proxy_component_sizes'], [m, m])
+        self.assertEqual(graph.metadata['cross_component_bridges_added'], 0)
+        edges = graph.edge_indices
+        self.assertTrue(torch.equal(edges[0]//m, edges[1]//m))
+        fixed, weights, _, failed, _ = repair_gaussian_k4_minimal(
+            args[0], args[1], args[2], args[3], edges)
+        self.assertFalse(failed.any())
+        adj = _dense_adjacency(edges, 2*m)
+        two = adj | (adj.float() @ adj.float() > 0)
+        two.fill_diagonal_(True)
+        grown = connected_growth(fixed, adj, two, torch.cdist(args[0], args[1]).square())
+        self.assertTrue((grown[:n] < m).all())
+        self.assertTrue((grown[n:] >= m).all())
+        self.assertTrue(torch.isfinite(warm_start_prior(
+            torch.cdist(args[0], args[1]).square(), grown, weights)).all())
+
     def test_surface_uses_columns_13_to_16_and_shared_main_k4(self):
         xyz = torch.zeros(20, 3)
         k4 = torch.tensor([[0, 1, 2, 3]] * 16 + [[4, 5, 6, 7]] * 4)

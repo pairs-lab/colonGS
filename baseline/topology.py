@@ -144,9 +144,14 @@ def build_e4(xyz, node_xyz, k4, k4_weights, gaussian_knn, return_geodesic=False)
     col = torch.cat((coarse_edges[1], coarse_edges[0])).numpy()
     data = torch.cat((coarse_cost, coarse_cost)).double().numpy()
     coarse = coo_matrix((data, (row, col)), shape=(node_count, node_count)).tocsr()
-    components, _ = connected_components(coarse, directed=False)
-    if components != 1:
-        raise RuntimeError(f"surface proxy node graph has {components} components")
+    components, component_labels = connected_components(coarse, directed=False)
+    component_sizes = np.bincount(component_labels)
+    # Disconnected surface patches need no artificial Euclidean bridges.
+    # Dijkstra leaves cross-component distances infinite, so six finite nearest
+    # neighbors are local. Each patch must also accommodate connected J8.
+    # The connected-graph numerical path below is unchanged.
+    if components > 1 and component_sizes.min() < 8:
+        raise RuntimeError(f"surface proxy components too small for J8: {component_sizes.tolist()}")
     geodesic = torch.from_numpy(dijkstra(coarse, directed=False)).float()
     geodesic.fill_diagonal_(float("inf"))
     selected_distance, selected = geodesic.topk(6, largest=False)
@@ -167,6 +172,10 @@ def build_e4(xyz, node_xyz, k4, k4_weights, gaussian_knn, return_geodesic=False)
     final_edges = edge_tensors(keys, node_count)
     euclidean = (node_xyz[final_edges[0]]-node_xyz[final_edges[1]]).norm(dim=1)
     metadata = {
+        "surface_proxy_components": int(components),
+        "surface_proxy_component_sizes": component_sizes.tolist(),
+        "cross_component_bridges_added": 0,
+        "component_policy": "finite geodesic neighbors within each surface component",
         "gaussian_candidate_k": 16, "gaussian_candidate_source": "frozen_sc16_all16",
         "minimum_shared_k4": 1, "symmetric": True,
         "gaussian_surface_edges": int(surface_edges.shape[1]),

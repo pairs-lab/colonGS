@@ -27,7 +27,7 @@ def configuration(data,out):
     from arguments import ModelParams,ModelHiddenParams,OptimizationParams,PipelineParams
     parser=argparse.ArgumentParser();groups=[ModelParams(parser),ModelHiddenParams(parser),OptimizationParams(parser),PipelineParams(parser)]
     c=parser.parse_args([])
-    for key,value in json.loads((ROOT/'configs/sc16_v6_clean_plus.json').read_text()).items():setattr(c,key,value)
+    for key,value in json.loads((ROOT/'configs/colongraph.json').read_text()).items():setattr(c,key,value)
     c.source_path=str(data);c.model_path=str(out);c.dynamic_point_initialization='depth'
     c.node_initialization_reference='';c.gaussian_knn_reference='';c.gaussian_knn_save=''
     return c,groups
@@ -58,7 +58,7 @@ def schedule(m,c,k):
     if m.skinning is not None:m.skinning.set_iteration(k)
     m.appearance_model.micro_iteration.fill_(k)
     if hasattr(m,'harmonic_nodes'):m.harmonic_nodes.iteration.fill_(k)
-    floor=.12-.06*m.gamma_auto
+    floor=.1
     factor=floor+(1-floor)*.5*(1+math.cos(math.pi*ramp(k,15000,30000)))
     fixed=dict(f_dc=c.feature_lr,deformation_table=c.feature_lr,opacity=c.opacity_lr,
                scaling=c.scaling_lr,rotation=c.rotation_lr,skinning=c.ggas_lr,harmonic_nodes=.001)

@@ -28,7 +28,7 @@ def model_digest(model):
     for name in ('node_mlp','appearance_model','deformation_graph','appearance_graph','graph_motion_residual','_deformation','surface_children','skinning','hf_appearance','harmonic_nodes'):
         module=getattr(model,name,None)
         if module is not None:values[name]=module.state_dict()
-    for name in ('sc16_state','active_sh_degree','spatial_lr_scale','stage11_boundary','stage11_floor','gamma_auto','boundary_vis_count','xyz_100','fine_optimizer_steps'):
+    for name in ('sc16_state','active_sh_degree','spatial_lr_scale','stage11_boundary','stage11_floor','boundary_vis_count','xyz_100','fine_optimizer_steps'):
         if hasattr(model,name):values[name]=getattr(model,name)
     return digest(values)
 

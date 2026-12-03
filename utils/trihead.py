@@ -13,14 +13,13 @@ class SC16TriHead(nn.Module):
         super().__init__()
         if num_nodes != 2000 or getattr(cfg, 'color_emb_dim', 16) != 16 or getattr(cfg, 'node_appearance_dim', 8) != 8:
             raise ValueError('SC16 Tri-Head requires 2000 appearance nodes, 16D embedding and 8D node features')
-        self.gamma_auto = 0.
         self.node_appearance_dim = 8
         self.eta, self.additive_cap = 0.5, 0.25
         self.register_buffer('time_frequencies', 2.0 ** torch.arange(6))
         self.register_buffer('micro_iteration', torch.zeros((), dtype=torch.long))
         self.register_buffer('micro_start', torch.tensor(6000))
         self.register_buffer('micro_duration', torch.tensor(4000))
-        self.register_buffer('micro_cap', torch.tensor(.004))
+        self.register_buffer('micro_cap', torch.tensor(.003))
         self.register_buffer('v_norm', torch.ones(num_gaussians))
         self.register_buffer('micro_gate', torch.ones(num_gaussians))
         with torch.random.fork_rng(devices=[]):
@@ -39,15 +38,8 @@ class SC16TriHead(nn.Module):
                 nn.init.zeros_(head.bias)
         assert sum(p.numel() for p in self.parameters()) == 29833
 
-    def set_gamma(self,gamma_auto):
-        if not 0<=gamma_auto<=1:raise ValueError('gamma_auto must be in [0,1]')
-        self.gamma_auto=float(gamma_auto)
-
     def hidden_features(self,features):
-        if self.gamma_auto<1e-6:return self.trunk(features)
-        gate=features.new_ones((1,96));gate[:,64:]=1-self.gamma_auto
-        first=self.trunk[1](self.trunk[0](features))*gate
-        return self.trunk[3](self.trunk[2](first))*gate
+        return self.trunk(features)
 
     def node_context(self, indices, weights):
         if indices.shape != weights.shape or indices.ndim != 2 or indices.shape[1] != 4:
@@ -68,12 +60,10 @@ class SC16TriHead(nn.Module):
         raw = self.micro_head(hidden).tanh()
         if self.v_norm.shape != (len(embedding),) or self.micro_gate.shape != (len(embedding),):
             raise ValueError('Observation/boundary gate shape differs from Gaussian topology')
-        # Interpolate the native Micro schedule and observation-gate parameters.
-        g=0. if self.gamma_auto<1e-6 else self.gamma_auto
-        start=6000.+4000.*g;duration=4000.-2000.*g;cap=.004-.0015*g
-        alpha=((self.micro_iteration-start)/duration).clamp(0.,1.)
+        alpha=((self.micro_iteration-6000.)/4000.).clamp(0.,1.)
+        cap=.003
         v=self.v_norm[:,None]
-        reliability=(1-g)*(.25+.75*v)+g*(.15+.85*v.square())
+        reliability=.25+.75*v
         bound=alpha*cap*half_extent.detach()*reliability
         offset=bound*raw*self.micro_gate[:,None]
         return (colors * (1 + gain) + beta, gain), offset, raw

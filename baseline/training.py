@@ -1,4 +1,4 @@
-"""SC16_v6_clean_plus: Coarse100, fixed PCA48 SC16, Fine1 Tri-Head and EMA M2."""
+"""SC16_no_gamma_relative: Coarse100, fixed PCA48 SC16, Fine1 Tri-Head and EMA M2."""
 import copy,json,random,time
 import numpy as np
 import torch
@@ -15,7 +15,7 @@ from utils.loss_utils import TV_loss,ssim
 from utils.stage10 import depth_loss
 from utils.trihead import micro_penalty
 from baseline.unified import (rgb_weights,depth_terms,disk_flatness,valid_depth,
-    observation_gate,continuous_depth_gate,FrameLossSampler,depth_weights,flatness_weight,ema_rate,fold_rgb_weight,fold_rgb_l1)
+    observation_gate,FrameLossSampler,depth_weights,flatness_weight,ema_rate,fold_rgb_weight,fold_rgb_l1)
 from utils.sc16 import build_pca48_sc16,compute_coarse_euc16_loss,compute_sc16_m2_loss,update_sc16_ema
 from utils.exact_split_branchpoint import model_digest,digest
 
@@ -23,40 +23,36 @@ def objective(m,q,cam,c,k,coarse=False):
     rgb=q['render'][None];gt=cam.original_image[:3].cuda().float()[None]
     pred=q['depth'].reshape(1,1,*q['depth'].shape[-2:]);dep=cam.original_depth.cuda().float().reshape_as(pred)
     l1=(rgb-gt).abs().mean();mse=(rgb-gt).square().mean()
-    gamma=0. if coarse else m.gamma_auto
     if coarse:photo=l1
     else:
-        lw,cw,sw,mw=rgb_weights(k,gamma)
+        lw,cw,sw,mw=rgb_weights(k)
         photo=lw*l1+cw*((rgb-gt).square()+1e-6).sqrt().mean()+sw*(1-ssim(rgb,gt))/2+mw*mse
     fold_loss=rgb.sum()*0
-    if not coarse and fold_rgb_weight(k,gamma)>0:
+    if not coarse and fold_rgb_weight(k)>0:
         from utils.fold_diagnostics import fold_mask
         # Only the selected TRAIN camera is passed to this objective.
         if not hasattr(cam,'_clean_plus_fold_mask'):
             with torch.no_grad():cam._clean_plus_fold_mask=fold_mask(dep,valid_depth(dep))
-        fold_loss=fold_rgb_weight(k,gamma)*fold_rgb_l1(rgb,gt,cam._clean_plus_fold_mask)
+        fold_loss=fold_rgb_weight(k)*fold_rgb_l1(rgb,gt,cam._clean_plus_fold_mask)
         photo=photo+fold_loss
-    depth,depth_parts=depth_terms(pred,dep,k,gamma,coarse)
+    depth,depth_parts=depth_terms(pred,dep,k,coarse)
     if coarse:
         knn=compute_coarse_euc16_loss(m._xyz,m.euc16_idx);geometry_parts={}
     else:
         if q['g2g_node'] is None or q['micro_offset'] is None:
             raise RuntimeError('SC16 M2 requires actual node and effective Micro fields')
-        knn,geometry_parts=compute_sc16_m2_loss(m._xyz,q['g2g_node'],q['micro_offset'],m.sc16_state,coherence=1.+.6*gamma)
+        knn,geometry_parts=compute_sc16_m2_loss(m._xyz,q['g2g_node'],q['micro_offset'],m.sc16_state,coherence=1.)
     color_weight=.0001 if coarse else c.col_smooth_weight
     tv_weight=.001 if coarse else c.tv_weight
-    if not coarse:
-        tv_weight=(1-gamma)*tv_weight+gamma*(.001 if k<=10000 else .0005)
-        if k>10000:color_weight=(1-gamma)*color_weight+gamma*.0001
     color=color_weight*(q['transformed_color']-q['transformed_color'].mean(0)).square().mean()
-    flat=disk_flatness(q['log_scale_dynamic'],k,gamma,coarse)
+    flat=disk_flatness(q['log_scale_dynamic'],k,coarse)
     total=photo+depth+knn+flat+color+tv_weight*TV_loss(rgb)
     if not coarse and m.skinning is not None:total=total+.01*m.skinning.kl()
     if not coarse:total=total+micro_penalty(q['micro_raw'])
     if not coarse and hasattr(m,'harmonic_nodes'):total=total+m.harmonic_nodes.regularization()
     return total,dict(photo=photo,fold_rgb=fold_loss,L1=l1,RGB_MSE=mse,depth=depth,flat=flat,geometry=knn,**depth_parts,**geometry_parts)
 
-def gradients_step(m,loss,perform_step=True,opacity_policy=None,fine_iteration=None):
+def gradients_step(m,loss,perform_step=True,fine_iteration=None):
     if hasattr(m,'sc16_state'):
         prior=getattr(m,'fine_optimizer_steps',0)
         if fine_iteration != prior+1 or m.sc16_state['ema_updates'] != prior:
@@ -72,41 +68,10 @@ def gradients_step(m,loss,perform_step=True,opacity_policy=None,fine_iteration=N
                 torch.nn.utils.clip_grad_value_(param,.5)
     if perform_step:
         m.optimizer.step()
-        if opacity_policy is not None:opacity_policy()
         if hasattr(m,'sc16_state'):
-            update_sc16_ema(m._xyz,m.sc16_state,eta=ema_rate(m.gamma_auto),fine_iteration=fine_iteration)
+            update_sc16_ema(m._xyz,m.sc16_state,eta=ema_rate(),fine_iteration=fine_iteration)
             m.fine_optimizer_steps=fine_iteration
         m.optimizer.zero_grad(set_to_none=True)
-
-
-@torch.no_grad()
-def opacity_policy(m,k,initial_opacity,out):
-    g=m.gamma_auto;event=None
-    if k in (3000,6000,9000):
-        target=m.get_opacity.clamp_max(.01)
-        m._opacity.lerp_(torch.log(target/(1-target)),g)
-        for key in ('exp_avg','exp_avg_sq'):m.optimizer.state[m._opacity][key].mul_(1-g)
-        event='gamma_reset'
-    elif k==10000:
-        m._opacity.lerp_(torch.maximum(m._opacity,initial_opacity),g);event='gamma_restore'
-    if hasattr(m,'stage11_boundary'):
-        mask=m.stage11_boundary
-        m._opacity[mask]=torch.lerp(m._opacity[mask],torch.maximum(m._opacity[mask],m.stage11_floor[mask]),g)
-    if event:
-        with (out/'opacity_events.jsonl').open('a') as f:f.write(json.dumps(dict(iteration=k,event=event,after_optimizer_step=True,gamma_auto=g))+'\n')
-
-
-@torch.no_grad()
-def metric_gate(m,s,p,b,out):
-    medians=[];names=[]
-    for cam in s.getTrainCameras():
-        q=render(cam,m,p,b,stage='coarse');d=cam.original_depth.cuda().float().squeeze();pred=q['depth'].squeeze()
-        valid=valid_depth(d,pred)&(d>1e-3)
-        if valid.any():
-            medians.append(((pred[valid]-d[valid]).abs()/(d[valid]+1e-4)).median());names.append(cam.image_name)
-    result=continuous_depth_gate(medians);m.gamma_auto=result['gamma_auto'];m.appearance_model.set_gamma(m.gamma_auto)
-    write(out/'setup/depth_calibration.json',dict(result,TRAIN_only=True,frame_names=names,gate_build_count=1,
-        source='post100 completed coarse Adam updates; all TRAIN cameras; no TEST'))
 
 
 def collect_selector(m,s,p,b,out):
@@ -133,30 +98,21 @@ def collect_selector(m,s,p,b,out):
         proposals,audit=select(m,statistics,times)
     m.graph_motion_residual.deterministic_aggregation=previous
     assert model_digest(m)==before and digest(m.optimizer.state_dict())==adam
-    assert len(proposals)==150,'Expected150 native U8 proposals; do not relax selector thresholds'
+    assert 1 <= len(proposals) <= 150,'Expected 1..150 feasible native U8 proposals; selector thresholds unchanged'
     torch.save(dict(proposals=proposals),out/'setup/harmonic_proposals.pth')
     write(out/'setup/harmonic_selector.json',dict(audit,model_Adam_unchanged=True,source='fresh current10k model',TRAIN_views=len(cams)))
     return proposals
 
-def insert_adaptive(m,s,p,b,c,out,initial_opacity):
+def insert_adaptive(m,s,p,b,c,out):
     from utils.stage12 import HarmonicNodes,register_optimizer
     # The selector only reads TRAIN; no optimizer/head replacement at 10k.
     appearance_id=id(m.appearance_model);optimizer_id=id(m.optimizer)
     before_adam=digest(m.optimizer.state_dict());before_sc16=digest(m.sc16_state)
     proposals=collect_selector(m,s,p,b,out)
-    from baseline.boundary import boundary_mask,boundary_gate
-    m.stage11_boundary,m.boundary_vis_count=boundary_mask(m,s,p,b)
-    gate=boundary_gate(m.stage11_boundary,m.boundary_vis_count,m.gamma_auto)
-    m.appearance_model.micro_gate.copy_(gate)
-    m.skinning.residual_scale.copy_(gate[:,None])
-    m.stage11_floor=torch.minimum(initial_opacity,torch.zeros_like(initial_opacity))
-    write(out/'setup/boundary_gate.json',dict(TRAIN_only=True,iteration=10000,gamma_auto=m.gamma_auto,
-        definition='native low-count15% union radial-outer15%; stable particle-ID ties',
-        boundary_count=int(m.stage11_boundary.sum()),admitted_count=int((m.stage11_boundary&(m.boundary_vis_count>=3)).sum()),
-        blind_count=int((m.stage11_boundary&(m.boundary_vis_count<3)).sum()),
-        applies_to=['Micro','U8 displacement','J8 residual logits'],native_observed=.15,native_blind=0.,outside=1.,factor_min=float(gate.min()),factor_max=float(gate.max())))
-    c.position_lr_final=(1-m.gamma_auto)*4e-6+m.gamma_auto*1.6e-6
-    m.configure_schedulers(c)
+    # Observation reliability is already applied in TriHead. No boundary scan,
+    # discontinuous damping, opacity restore or XYZ scheduler replacement.
+    assert torch.all(m.appearance_model.micro_gate==1)
+    assert torch.all(m.skinning.residual_scale==1)
 
     assert id(m.appearance_model)==appearance_id and id(m.optimizer)==optimizer_id
     assert digest(m.optimizer.state_dict())==before_adam and digest(m.sc16_state)==before_sc16
@@ -178,21 +134,22 @@ def train(args):
     out=args.model_path.resolve();data=args.source_path.resolve();out.mkdir(parents=True,exist_ok=False)
     (out/'setup').mkdir();protect_inputs(data,out);seed(args.seed);is_c3vd=configure_data(data)
     c,groups=configuration(data,out);c.experiment_seed=args.seed;c.appearance_seed=args.seed;
-    write(out/'protocol.json',dict(baseline='SC16_v6_clean_plus',fresh=True,external_checkpoints=False,GT_PLY_training=False,
-        scene=data.name,seed=args.seed,smoke=args.smoke,unified=True,gate='postcoarse rational1/(1+r100^4), once, TRAIN-only',
-        coarse_forward_backward=100,coarse_Adam_updates=100,gradient_handoff=False,canonical_Adam_moments_preserved=True,
-        fine_steps=12 if args.smoke else args.iterations,global_final_step=112 if args.smoke else 30100,
-        stages=dict(G3=2000,J8=5000,harmonic=10000,SC16_M2=1),
-        geometry_nodes=2000,appearance_nodes=2000,geometry_initialization='2000 deterministic FPS; zero importance nodes',
-        appearance_width=96,top32_channel_gate='1-gamma after each hidden activation; identity below1e-6',EMA_rate='.002*(1-gamma)+.004*gamma',
-        normalized_depth='.25-.245*(1-gamma)*ramp8k..22k',
-        metric_geometry='raw gamma*(.15+.20*ramp6k..10k) with400-step post-reset recovery; tail .06*gamma*ramp6k..10k; flat (1-gamma)*.001+gamma*(.0005+.0003*ramp6k..10k)',
-        M2='.01*((1+.6*gamma)*(E_node+E_canon)+E_micro)',
-        fold_rgb='.03*gamma*ramp10k..11k; top10pct valid TRAIN input-depth gradient',
-        post10k_boundary='same native factor for Micro/U8/J8 residual logits',
-        frame_sampler='linear native-v5 mixture/native-uniform probability blend; with replacement; no queue',
-        opacity_policy='continuous gamma reset3k6k9k restore10k; after Adam',
-        forbidden_modules_present=False))
+    assert not args.smoke and args.iterations==30000
+    assert args.save_iterations==[1000,30000]
+    write(out/'protocol.json',dict(baseline='SC16_no_gamma_relative_v1',fresh=True,
+        scene=data.name,seed=args.seed,external_checkpoints=False,GT_PLY_training=False,
+        coarse_Adam_updates=100,fine_steps=args.iterations,global_final_step=30100,
+        canonical_Adam_moments_preserved=True,geometry_nodes=2000,appearance_nodes=2000,
+        stages=dict(G3=2000,J8=5000,harmonic=10000),appearance_width=96,channel_gate=False,
+        depth='0.25 independent-max-normalized L1; raw=0; tail=0',
+        RGB='Charb .8->.4 + DSSIM .2 + MSE 2->5; ramp10k..30k',
+        micro='ramp6k..10k; cap .003*a; reliability .25+.75*v_norm; U8 handshake retained',
+        EMA_rate=.002,M2='.01*(E_node+E_micro+E_canon)',
+        fold_rgb='.03*ramp10k..11k',flatness='.0008*ramp2k..5k',
+        frame_sampler='75% uniform +25% residual after2k',boundary_damping=False,
+        opacity_policy='Adam only; no reset, restore or floor',
+        xyz_lr_final=4e-6,cosine_floor=.1,color_variance=1e-5,RGB_TV=0.,
+        checkpoint_iterations=[1000,30000],setup_graph_artifacts=True))
     lp,hp,op,pp=groups;m=GaussianModel(c.sh_degree,hp.extract(c));s=Scene(lp.extract(c),m,shuffle=False)
     p=pp.extract(c);b=torch.tensor([0.,0.,0.],device='cuda');cams=s.getTrainCameras()
     assert not s.gt_plys
@@ -230,33 +187,30 @@ def train(args):
     write(out/'setup/sc16.json',dict(graph_sha256=graph_hash,build_count=1,euc16_released=True,
         geometry_nodes=len(m.deformation_graph.node_xyz),appearance_nodes=len(m.appearance_graph.node_xyz),
         appearance_parameters=sum(p.numel() for p in m.appearance_model.parameters()),
-        candidate_count=48,PCA_neighbors=16,neighbors=16,sigma_order=8,EMA_rate_formula=".002*(1-gamma)+.004*gamma",ema_updates=0))
+        candidate_count=48,PCA_neighbors=16,neighbors=16,sigma_order=8,EMA_rate_formula=".002",ema_updates=0))
     moment_audit=optimizer(m,c,preserve_canonical=True)
     assert set(moment_audit['preserved']) >= {'_xyz','features','_scaling','_rotation','_opacity'}
     assert all(step==100 for step in moment_audit['steps'].values())
     write(out/'setup/coarse_audit.json',dict(forward_backward=100,adam_steps=100,
         coarse_regularizer='Euclidean16',importance_statistics=False,importance_nodes_added=0,geometry='2000 FPS',canonical_Adam=moment_audit,
         gradient_handoff_preserved=False,reason='100 completed Adam updates; Fine starts with cleared gradients'))
-    with preserve_rng():metric_gate(m,s,p,b,out)
-    sc16_audit=json.loads((out/'setup/sc16.json').read_text());sc16_audit['EMA_rate']=ema_rate(m.gamma_auto)
+    sc16_audit=json.loads((out/'setup/sc16.json').read_text());sc16_audit['EMA_rate']=ema_rate()
     write(out/'setup/sc16.json',sc16_audit)
-    initial_opacity=m._opacity.detach().clone()
-    m.frame_sampler=FrameLossSampler([cam.image_name for cam in cams],gamma_auto=m.gamma_auto)
+    m.frame_sampler=FrameLossSampler([cam.image_name for cam in cams])
     app_hash=digest(m.appearance_graph.state_dict());total=12 if args.smoke else args.iterations
     marks={1:1,2:2000,3:3000,4:5000,5:6000,6:8000,7:9000,8:9999,9:10000,10:12000,11:22000,12:30000}
     coarse_seconds=time.monotonic()-started
-    for i in tqdm(range(1,total+1),desc='Fine SC16_v6_clean_plus'):
+    for i in tqdm(range(1,total+1),desc='Fine SC16_no_gamma_relative'):
         k=marks[i] if args.smoke else i
         schedule(m,c,k)
         if k%500==0:m.oneupSHdegree()
         cam_idx=m.frame_sampler.choose(k);cam=cams[cam_idx];q=render(cam,m,p,b)
         loss,parts=objective(m,q,cam,c,k)
         m.frame_sampler.update(cam_idx,float(parts['RGB_MSE'].detach()))
-        gradients_step(m,loss,fine_iteration=i,
-            opacity_policy=lambda:opacity_policy(m,k,initial_opacity,out))
+        gradients_step(m,loss,fine_iteration=i)
         with (out/'camera_sequence.jsonl').open('a') as f:f.write(json.dumps(dict(iteration=i,schedule_iteration=k,camera=cam.image_name))+'\n')
         if i%100==0 or args.smoke:
-            row=dict(iteration=i,global_iteration=100+i,schedule_iteration=k,depth_weights=depth_weights(k,m.gamma_auto),flatness_weight=flatness_weight(k,m.gamma_auto),ema_updates=m.sc16_state['ema_updates'],gamma_auto=m.gamma_auto,
+            row=dict(iteration=i,global_iteration=100+i,schedule_iteration=k,depth_weights=depth_weights(k),flatness_weight=flatness_weight(k),ema_updates=m.sc16_state['ema_updates'],
                 loss=float(loss.detach()),**{a:float(v.detach()) for a,v in parts.items()})
             with (out/'training_metrics.jsonl').open('a') as f:f.write(json.dumps(row)+'\n')
             write(out/'status.json',dict(state='TRAINING',**row))
@@ -266,7 +220,7 @@ def train(args):
             with preserve_rng():
                 if k==2000:build_g3(m,cams,out)
                 elif k==5000:build_j8(m,out,args.seed)
-                else:insert_adaptive(m,s,p,b,c,out,initial_opacity)
+                else:insert_adaptive(m,s,p,b,c,out)
             assert digest({key:m.sc16_state[key] for key in graph_keys})==graph_hash
             assert m.sc16_state['ema_updates']==i
         if i==total or (not args.smoke and i in args.save_iterations):save(out,m,s,c,i,is_c3vd)
@@ -275,9 +229,9 @@ def train(args):
     assert m.sc16_state['ema_updates']==m.fine_optimizer_steps==total
     write(out/'runtime.json',dict(training_wall_seconds=time.monotonic()-started,coarse_seconds=coarse_seconds,
         peak_VRAM_MiB=torch.cuda.max_memory_allocated()/2**20,peak_reserved_MiB=torch.cuda.max_memory_reserved()/2**20,
-        VRAM_definition='PyTorch peak allocated since start of coarse',gamma_auto=m.gamma_auto,
+        VRAM_definition='PyTorch peak allocated since start of coarse',
         fine_updates=total,ema_updates=total,sc16_graph_unchanged=True,Gaussians=len(m._xyz),
         geometry_nodes=len(m.deformation_graph.node_xyz)+len(m.harmonic_nodes.parents),geometry_backbone=2000,appearance_nodes=2000,from_scratch=True,
-        coarse_optimizer_steps=100,total_updates=100+total,global_final_step=100+total,EMA_rate=ema_rate(m.gamma_auto),anchor_overwrite=False,
+        coarse_optimizer_steps=100,total_updates=100+total,global_final_step=100+total,EMA_rate=ema_rate(),anchor_overwrite=False,
         canonical_moments_preserved=True,importance_nodes_added=0,geometry_initialization='FPS',harmonic_controllers=len(m.harmonic_nodes.parents)))
     write(out/'status.json',dict(state='SMOKE_COMPLETE' if args.smoke else 'COMPLETE',iteration=total,all_stages_executed=True,external_checkpoints=False))

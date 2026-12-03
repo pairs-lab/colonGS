@@ -47,7 +47,7 @@ def evaluate(args):
     from utils.fold_diagnostics import fold_mask
     from utils.general_utils import build_rotation
     path=args.model_path.resolve();iteration=latest(path,args.iteration);data=args.source_path.resolve()
-    tag=getattr(args,'tag',None) or 'clean_plus'
+    tag=getattr(args,'tag',None) or 'colongraph'
     dest=path/'evaluation'/('iteration_'+str(iteration)+'_'+tag+('_probe' if args.max_frames else ''))
     dest.mkdir(parents=True,exist_ok=False)
     m,s,p,b,c,state=load(path,data,iteration)
@@ -111,7 +111,7 @@ def evaluate(args):
     write(dest/'fold_masks.json',dict(definition='Top10% valid GT/prior adjacent absolute depth-gradient; stable pixel-ID ties',frames=fold_hashes))
     write(dest/'summary.json',dict(metrics=mean,FPS=timing['FPS'],CUDA_FPS=timing['CUDA_FPS'],
         peak_VRAM_MiB=runtime['peak_VRAM_MiB'],inference_peak_VRAM_MiB=timing['peak_VRAM_MiB'],
-        training_wall_seconds=runtime['training_wall_seconds'],gamma_auto=state['gamma_auto'],VRAM_definition='training PyTorch max_memory_allocated; inference reported separately',
+        training_wall_seconds=runtime['training_wall_seconds'],training_protocol=state['format'],VRAM_definition='training PyTorch max_memory_allocated; inference reported separately',
         frames=len(rows),total_TEST=len(cams),TRAIN_frames=len(train_rows),checkpoint=iteration,
         checkpoint_model_sha256=state['model_sha256'],checkpoint_format=state['format'],
         depth_modality='estimated prior; raw prior error is not metric GT' if state['is_c3vd'] else 'metric GT in native dataset coordinates',

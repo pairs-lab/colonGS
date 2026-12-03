@@ -10,14 +10,13 @@ def save(out,m,s,c,i,is_c3vd):
     assert m.sc16_state['ema_updates']==m.fine_optimizer_steps==i
     s.save(i,'fine');(out/'cfg_args').write_text(str(c))
     sc16={k:v.detach().cpu().clone() if torch.is_tensor(v) else v for k,v in m.sc16_state.items()}
-    q=dict(format='SC16_v6_clean_plus_v1',iteration=i,fine_optimizer_steps=m.fine_optimizer_steps,
-        schedule_iteration=int(m.appearance_model.micro_iteration),gamma_auto=m.gamma_auto,
+    q=dict(format='SC16_no_gamma_relative_v1',iteration=i,fine_optimizer_steps=m.fine_optimizer_steps,
+        schedule_iteration=int(m.appearance_model.micro_iteration),
         global_iteration=100+i,xyz_100=m.xyz_100.detach().cpu().clone(),frame_sampler=m.frame_sampler.payload(),
         exact_raw={k:getattr(m,k).detach().cpu().clone() for k in RAW_NAMES},optimizer=m.optimizer.state_dict(),
         model_sha256=model_digest(m),active_sh_degree=m.active_sh_degree,spatial_lr_scale=m.spatial_lr_scale,is_c3vd=is_c3vd,
         stage12=m.harmonic_nodes.payload() if hasattr(m,'harmonic_nodes') else None,
         sc16=sc16,sc16_sha256=digest(sc16),**rng_state())
-    if hasattr(m,'stage11_boundary'):q.update(boundary=m.stage11_boundary.cpu(),floor=m.stage11_floor.cpu(),boundary_vis_count=m.boundary_vis_count.cpu())
     temporary=out/f'fine_state_{i}.pth.tmp'
     torch.save(q,temporary);temporary.replace(out/f'fine_state_{i}.pth')
 
@@ -34,16 +33,13 @@ def load(out,data,iteration):
     c.source_path=str(data);c.model_path=str(out)
     lp,hp,op,pp=groups;m=GaussianModel(c.sh_degree,hp.extract(c));s=Scene(lp.extract(c),m,load_iteration=iteration,shuffle=False)
     state=torch.load(out/f'fine_state_{iteration}.pth',map_location='cpu',weights_only=False)
-    if state.get('format')!='SC16_v6_clean_plus_v1':raise ValueError('Expected a clean unified checkpoint')
+    if state.get('format')!='SC16_no_gamma_relative_v1':raise ValueError('Expected a no_gamma relative-depth checkpoint')
     with torch.no_grad():
         for k,v in state['exact_raw'].items():getattr(m,k).copy_(v.cuda())
     m.active_sh_degree=state['active_sh_degree'];m.spatial_lr_scale=state['spatial_lr_scale']
     m.sc16_state={k:v.to(m._xyz.device).clone() if torch.is_tensor(v) else v for k,v in state['sc16'].items()}
     m.fine_optimizer_steps=state['fine_optimizer_steps']
-    m.gamma_auto=state['gamma_auto'];m.appearance_model.set_gamma(m.gamma_auto)
     m.xyz_100=state['xyz_100'].cuda()
-    if 'boundary' in state:
-        m.stage11_boundary=state['boundary'].cuda();m.stage11_floor=state['floor'].cuda();m.boundary_vis_count=state['boundary_vis_count'].cuda()
     from baseline.unified import FrameLossSampler
     m.frame_sampler=FrameLossSampler.from_payload(state['frame_sampler'])
     assert m.sc16_state['ema_updates']==m.fine_optimizer_steps==state['iteration']
