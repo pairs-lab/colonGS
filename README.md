@@ -1,5 +1,7 @@
 # ColonGraph
 
+https://github.com/user-attachments/assets/3326646f-7520-435e-a853-3157253cf4dc
+
 **Surface-aware graph-guided Gaussian splatting for dynamic colonoscopy reconstruction.**
 
 ColonGraph represents a dynamic scene with canonical 3D Gaussians controlled by a sparse deformation graph. Surface-aware neighborhoods encourage coherent motion along the colon wall, while learned node blending, harmonic motion and a shared appearance–micro network recover local deformation and time-varying color.
