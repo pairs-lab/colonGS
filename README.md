@@ -1,164 +1,256 @@
-# ColonGraph
+<p align="center">
+  <h1 align="center">ColonGraph<br>Surface-Structured Deformation Graphs for Dynamic 3D Gaussian Splatting in Colonoscopy</h1>
+  <p align="center">
+    Van Bang Nguyen<sup>1</sup>, Duc Manh Do<sup>1,2</sup>, Mai Thanh Thai<sup>2</sup>, Thanh Nguyen Canh<sup>1,3,*</sup>, Xiem HoangVan<sup>1,*</sup>
+  </p>
+  <p align="center">
+    <sup>1</sup>VNU University of Engineering and Technology &nbsp;
+    <sup>2</sup>VinUniversity &nbsp;
+    <sup>3</sup>JAIST &nbsp;
+    <sup>*</sup>Corresponding authors
+  </p>
+  <p align="center"><strong>Submitted to IEEE Transactions on Medical Imaging (TMI), 2026</strong></p>
+  <h3 align="center">Paper (coming soon) | <a href="#results">Results</a> | <a href="#data-preparation">Data</a> | <a href="#citation">Citation</a></h3>
+</p>
 
-![ColonGraph reconstruction across three scenes](assets/colongraph_reconstruction_three_scenes.gif)
+<p align="center">
+  <img src="assets/colongraph_reconstruction_three_scenes.gif" alt="ColonGraph reconstruction on three scenes" width="100%">
+</p>
 
+<p align="center">
+ColonGraph reconstructs deforming colon walls by sharing motion along the mucosal surface through a sparse deformation graph.
+</p>
 
-**Surface-aware graph-guided Gaussian splatting for dynamic colonoscopy reconstruction.**
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.9-blue" alt="Python 3.9">
+  <img src="https://img.shields.io/badge/PyTorch-2.6.0-ee4c2c" alt="PyTorch 2.6.0">
+  <img src="https://img.shields.io/badge/CUDA-12.6-76b900" alt="CUDA 12.6">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-see%20LICENSE-lightgrey" alt="License"></a>
+</p>
 
-ColonGraph represents a dynamic scene with canonical 3D Gaussians controlled by a sparse deformation graph. Surface-aware neighborhoods encourage coherent motion along the colon wall, while learned node blending, harmonic motion and a shared appearance–micro network recover local deformation and time-varying color.
+<details open="open" style='padding: 10px; border-radius:5px 30px 30px 5px; border-style: solid; border-width: 1px;'>
+  <summary>Table of Contents</summary>
+  <ol>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#installation">Installation</a></li>
+    <li><a href="#data-preparation">Data preparation</a></li>
+    <li><a href="#training-evaluation-and-rendering">Training, evaluation and rendering</a></li>
+    <li><a href="#outputs">Outputs</a></li>
+    <li><a href="#tests">Tests</a></li>
+    <li><a href="#repository-structure">Repository structure</a></li>
+    <li><a href="#acknowledgement">Acknowledgement</a></li>
+    <li><a href="#citation">Citation</a></li>
+  </ol>
+</details>
 
 ## Overview
 
-- **Sparse geometry control:** 2,000 control nodes predict translation, rotation and scale with a shared position–time MLP.
-- **Surface-aware motion:** a fixed 16-neighbor Gaussian graph supports structural regularization; graph message passing refines node translations.
-- **Learned blending:** each Gaussian starts with four control nodes and expands to eight graph-connected nodes with trainable blending weights.
-- **Appearance and local detail:** a shared 96-channel network predicts RGB gain, RGB bias and bounded micro displacement. A separate fixed graph contains 2,000 appearance nodes.
-- **Unified optimization:** relative-depth supervision and continuous schedules are shared across supported datasets.
+Existing dynamic Gaussian Splatting methods predict a deformation for every Gaussian and regularize it over Euclidean neighbors. In a narrow colon this is costly, and it couples opposite walls. ColonGraph instead predicts motion at a few thousand control nodes that are connected along the colon surface, then blends it to the Gaussians.
+
+<p align="center">
+  <img src="assets/deformation_models.jpg" alt="Per-Gaussian deformation versus a sparse deformation graph" width="75%">
+</p>
+
+<p align="center">
+  <img src="assets/overview.jpg" alt="ColonGraph pipeline" width="100%">
+</p>
+
+| Module | What it does | Default |
+|---|---|---|
+| Surface-aware graph | Links Gaussians by surface orientation and shared node support, then lifts the links to a geodesic control-node graph | 16 neighbors per Gaussian |
+| Sparse deformation | A shared position–time MLP predicts translation, rotation and scale at each node; message passing refines node translations | 2,000 control nodes |
+| Learned blending | Each Gaussian blends motion from its nodes with trainable weights | 4 nodes, grows to 8 |
+| Adaptive local nodes | Extra nodes and bounded residuals recover fine local deformation | added only where node motion underfits |
+| Decoupled appearance | A time-conditioned network predicts RGB gain, RGB bias and a bounded micro displacement | 2,000 appearance nodes |
+
+Surface-aware neighbors follow the mucosa, whereas Euclidean neighbors cross the lumen and folds.
+
+<p align="center">
+  <img src="assets/surface_neighbors.jpg" alt="Euclidean versus surface-aware neighbors" width="70%">
+</p>
+
+## Results
+
+Averages over all sequences of each dataset, taken from the paper. CH is the DynamicColon Chamfer distance. Train time, FPS and memory are averaged over the three datasets.
+
+| Method | C3VDv2 PSNR ↑ | DynamicColon PSNR ↑ | DynamicColon CH ↓ | EndoMapper PSNR ↑ | Train (min) ↓ | FPS ↑ | Memory (GiB) ↓ |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| Deform3DGS | 28.02 | 28.58 | 0.449 | 26.19 | 53.37 | 49.64 | 5.06 |
+| Endo-4DGS | 27.79 | 32.01 | 0.354 | 28.43 | 62.93 | 47.80 | 2.59 |
+| SurgicalGS | 27.54 | 28.65 | 0.451 | 23.27 | 68.82 | 14.35 | 5.39 |
+| Endo-4DGX | 26.52 | 30.87 | 0.390 | 28.27 | 154.33 | 16.54 | 6.79 |
+| ColonSplat | 28.31 | 33.47 | 0.163 | 27.30 | 105.82 | 34.05 | 6.56 |
+| **ColonGraph (ours)** | **28.80** | **35.34** | **0.039** | **29.05** | **46.82** | **72.44** | **1.76** |
+
+Endo-4DGS is averaged over the sequences it completed. SSIM, LPIPS, HD95 and depth error are in the paper.
+
+**C3VDv2 and EndoMapper** test frames with per-frame PSNR.
+
+<p align="center">
+  <img src="assets/results_c3vdv2_endomapper.jpg" alt="Qualitative results on C3VDv2 and EndoMapper" width="100%">
+</p>
+
+**DynamicColon** renders from the unseen test trajectory (top) and exterior 3D views next to the ground-truth geometry (bottom).
+
+<p align="center">
+  <img src="assets/results_dynamiccolon.jpg" alt="Qualitative results on DynamicColon" width="100%">
+</p>
+
+**C3VDv2** interior renders (top) and exterior 3D views (bottom).
+
+<p align="center">
+  <img src="assets/results_interior_exterior.jpg" alt="Interior and exterior views on C3VDv2" width="80%">
+</p>
 
 ## Installation
 
-### Clone the repository
+Tested on Linux with Miniconda, Python 3.9, PyTorch 2.6.0, CUDA 12.6 and an NVIDIA RTX A4000. An NVIDIA GPU and a CUDA compiler are required.
 
+1. Clone the repository.
 ```bash
 git clone https://github.com/pairs-lab/colonGS.git
 cd colonGS
 ```
 
-### Create the environment
-
-The tested setup uses **Linux, Miniconda, Python 3.9, PyTorch 2.6.0 and CUDA 12.6**. An NVIDIA GPU and CUDA compiler are required.
-
+2. Create the environment and build the CUDA extensions.
 ```bash
 conda env create -f environment.yml
 conda activate colongraph
 bash scripts/install.sh
 ```
+The installer builds the bundled [RaDe-GS](https://github.com/HKUST-SAIL/RaDe-GS) rasterizer and `simple-knn`. Their sources and the GLM headers are included, so a recursive clone is not needed.
 
-The installer builds the bundled [RaDe-GS](https://github.com/HKUST-SAIL/RaDe-GS) rasterizer and `simple-knn` extensions. Their source and GLM headers are included; a recursive clone is unnecessary.
-
-Check the installation:
-
+3. Check the installation.
 ```bash
 python -B scripts/check_environment.py
 ```
 
-For an existing Conda environment, activate it first or set `COLONGRAPH_CONDA_PREFIX` to its absolute path. See [installation notes](docs/installation.md) for CUDA/compiler troubleshooting.
+To reuse an existing Conda environment, activate it first or set `COLONGRAPH_CONDA_PREFIX` to its absolute path. See [docs/installation.md](docs/installation.md) for CUDA and compiler troubleshooting, and [docs/tested_environment.json](docs/tested_environment.json) for exact package versions.
 
 ## Data preparation
 
-ColonGraph supports **C3VDv2, DynamicColon and prepared EndoMapper sequences**. The C3VDv2/DynamicColon data used by ColonSplat is available on [Zenodo](https://zenodo.org/records/18763383). Download the datasets separately and follow their license terms.
+ColonGraph supports C3VDv2, DynamicColon and prepared EndoMapper sequences. The C3VDv2 and DynamicColon data used by ColonSplat is on [Zenodo](https://zenodo.org/records/18763383). Download each dataset separately and follow its license.
 
 ```text
 datasets/
 ├── C3VDv2/<scene>/
-│   ├── color/
-│   ├── depth/
-│   ├── pose.txt
-│   └── points3d.ply          # optional initialization cloud
+│   ├── color/  depth/  pose.txt
+│   └── points3d.ply                 # optional initialization cloud
 ├── DynamicColon/<scene>/
-│   ├── img/
-│   ├── depth/
-│   ├── ply/pc_0001.ply ...
-│   ├── transforms.json
-│   └── test/
-│       ├── img/
-│       ├── depth/
-│       └── transforms.json
+│   ├── img/  depth/  ply/  transforms.json
+│   └── test/  img/  depth/  transforms.json
 └── EndoMapper/<scene>/
-    ├── color/
-    ├── depth/
-    ├── pose.txt
+    ├── color/  depth/  pose.txt
     └── dataset.json
 ```
 
-The entry point selects the appropriate adapter from the input files:
+The entry point picks the dataset adapter from the input files.
 
 | Dataset | Initialization | Evaluation split |
 |---|---|---|
-| C3VDv2 | Supplied input cloud, or native first-frame RGB-D backprojection | Native every-eighth holdout convention |
-| DynamicColon | All vertices from the first supplied GT PLY | Root TRAIN160; separate TEST200 |
-| EndoMapper | First TRAIN RGB-D backprojection using prepared camera metadata | TRAIN/TEST assignments in `dataset.json` |
+| C3VDv2 | Supplied point cloud, or first-frame RGB-D back-projection | Every eighth frame held out |
+| DynamicColon | All vertices of the first ground-truth PLY | 160 train frames, separate 200-frame test trajectory |
+| EndoMapper | First train RGB-D back-projection with prepared camera metadata | Train and test assignment in `dataset.json` |
 
-EndoMapper requires calibrated, rectified images, camera poses and prepared depth priors; raw recordings cannot be passed directly to training. See [dataset formats](docs/datasets.md) for the exact conventions, validation commands and initialization details.
+EndoMapper needs calibrated, rectified images, camera poses and prepared depth priors. Raw recordings cannot be passed to training directly. See [docs/datasets.md](docs/datasets.md) for the exact formats and validation commands.
 
 ## Training, evaluation and rendering
 
-Run the complete pipeline with a new output directory:
+Run the full pipeline with a new output directory, one scene per GPU.
 
 ```bash
 # C3VDv2
-CUDA_VISIBLE_DEVICES=0 bash run.sh \
-    datasets/C3VDv2/c1_sigmoid2_t4_v4 outputs/c1_sigmoid2
+CUDA_VISIBLE_DEVICES=0 bash run.sh datasets/C3VDv2/c1_sigmoid2_t4_v4 outputs/c1_sigmoid2
 
 # DynamicColon
-CUDA_VISIBLE_DEVICES=0 bash run.sh \
-    datasets/DynamicColon/data_transverse outputs/transverse
+CUDA_VISIBLE_DEVICES=0 bash run.sh datasets/DynamicColon/data_transverse outputs/transverse
 
-# Prepared EndoMapper
-CUDA_VISIBLE_DEVICES=0 bash run.sh \
-    datasets/EndoMapper/seq033_cluster07 outputs/seq033
+# EndoMapper (prepared)
+CUDA_VISIBLE_DEVICES=0 bash run.sh datasets/EndoMapper/seq033_cluster07 outputs/seq033
 ```
 
-Each command trains from scratch with **seed 0, 100 coarse steps and 30,000 fine steps**, verifies both saved checkpoints, computes full TEST metrics and exports TRAIN/TEST RGB/depth renderings. Use one scene per GPU. Existing output directories are rejected to prevent accidental replacement.
+Each run trains from scratch (seed 0, 100 coarse and 30,000 fine steps), verifies the saved checkpoints, computes the test metrics and exports train and test RGB and depth renders. An existing output directory is rejected, so results are never overwritten. Shared settings are in [configs/colongraph.json](configs/colongraph.json).
 
-The shared settings are in [configs/colongraph.json](configs/colongraph.json). Checkpoints are saved at fine steps **1,000 and 30,000**; graph and initialization statistics are saved separately.
-
-To run individual phases:
+<details>
+<summary>Run each phase separately</summary>
 
 ```bash
 source activate.sh
+S=datasets/DynamicColon/data_transverse
+M=outputs/transverse
 
-python -B tools/entry.py train \
-    -s datasets/DynamicColon/data_transverse -m outputs/transverse
-
-python -B tools/entry.py cold \
-    -s datasets/DynamicColon/data_transverse -m outputs/transverse --iteration 30000
-
-python -B tools/entry.py metrics \
-    -s datasets/DynamicColon/data_transverse -m outputs/transverse --iteration 30000
-
-python -B tools/entry.py render \
-    -s datasets/DynamicColon/data_transverse -m outputs/transverse --iteration 30000
+python -B tools/entry.py train   -s $S -m $M
+python -B tools/entry.py cold    -s $S -m $M --iteration 30000   # restore and check the checkpoint
+python -B tools/entry.py metrics -s $S -m $M --iteration 30000
+python -B tools/entry.py render  -s $S -m $M --iteration 30000   # add --skip_train for test only
 ```
 
-Always use `tools/entry.py` for dataset-aware commands, including checkpoint evaluation. Use `render --skip_train` to export TEST only. Additional controls are described in [training and outputs](docs/training.md).
+Always use `tools/entry.py` for dataset-aware commands. More options are in [docs/training.md](docs/training.md).
+</details>
 
-## Outputs and evaluation
+## Outputs
 
 ```text
 outputs/<scene>/
-├── fine_state_1000.pth
-├── fine_state_30000.pth
-├── point_cloud/
-├── setup/
-├── status.json
-├── runtime.json
+├── fine_state_1000.pth, fine_state_30000.pth   # checkpoints
+├── point_cloud/  setup/
+├── status.json  runtime.json
 ├── evaluation/iteration_30000_colongraph/
-│   ├── summary.json
-│   ├── per_view.jsonl
-│   └── timing.json
+│   ├── summary.json  per_view.jsonl  timing.json
 ├── train/ours_30000/
 └── test/ours_30000/
 ```
 
-Evaluation reports PSNR, fold-region PSNR, SSIM, AlexNet/VGG LPIPS, normalized depth error, fold depth error, TRAIN PSNR, rendering FPS and peak allocated GPU memory. DynamicColon additionally reports raw depth MSE, Chamfer distance and directional HD95.
+| Metric group | Reported values |
+|---|---|
+| Image | PSNR, fold-region PSNR, SSIM, LPIPS (AlexNet and VGG), train PSNR |
+| Depth | Normalized depth error, fold depth error |
+| Geometry (DynamicColon) | Raw depth MSE, Chamfer distance, directional HD95 |
+| Efficiency | Rendering FPS, peak allocated GPU memory |
 
-Depth priors for real sequences are not metric ground truth. DynamicColon geometry is reported in native scene coordinates. See [evaluation conventions](docs/evaluation.md) for masks, metric definitions and timing scope.
+Depth priors of real sequences are not metric ground truth, and DynamicColon geometry is reported in native scene coordinates. See [docs/evaluation.md](docs/evaluation.md) for masks, metric definitions and timing scope.
 
-## Validation
+## Tests
 
 ```bash
 source activate.sh
-python -B scripts/verify_source.py
-python -B -m unittest discover -s tests -v
+python -B scripts/verify_source.py               # source checksum manifest
+python -B -m unittest discover -s tests -v       # graphs, blending, depth loss, schedules
 ```
 
-The package includes a source checksum manifest and tests for surface graphs, graph message passing, learned blending, relative-depth supervision and motion schedules. Checkpoint verification restores model and optimizer state and checks finite TRAIN/TEST renders.
+## Repository structure
 
-## Acknowledgements
+| Path | Content |
+|---|---|
+| [run.sh](run.sh) | Full train, verify, evaluate and render pipeline |
+| [tools/](tools/) | Dataset-aware entry point and dataset adapters |
+| [scene/](scene/) | Gaussian model, deformation graph and data loaders |
+| [baseline/](baseline/) | Graph construction, training loop, evaluation and rendering |
+| [gaussian_renderer/](gaussian_renderer/) | Differentiable rendering |
+| [submodules/](submodules/) | RaDe-GS rasterizer and `simple-knn` CUDA extensions |
+| [configs/](configs/) | Shared hyperparameters |
+| [scripts/](scripts/) | Install, environment check and source verification |
+| [tests/](tests/) | Unit tests |
+| [docs/](docs/) | Installation, datasets, training and evaluation notes |
 
-This implementation builds on publicly available work from [ColonSplat](https://github.com/wMito/ColonSplat), [RaDe-GS](https://github.com/HKUST-SAIL/RaDe-GS) and [3D Gaussian Splatting](https://github.com/graphdeco-inria/gaussian-splatting). We thank their authors and the dataset providers. Please cite the corresponding publications when using their methods or data.
+## Acknowledgement
+
+This code builds on [ColonSplat](https://github.com/wMito/ColonSplat), [RaDe-GS](https://github.com/HKUST-SAIL/RaDe-GS) and [3D Gaussian Splatting](https://github.com/graphdeco-inria/gaussian-splatting). We thank their authors and the providers of C3VDv2, DynamicColon and EndoMapper. Please cite their work when you use their methods or data.
+
+## Citation
+
+If you find this work useful, please cite
+
+```bibtex
+@article{nguyen2026colongraph,
+  title   = {Surface-Structured Deformation Graphs for Dynamic {3D} Gaussian Splatting in Colonoscopy},
+  author  = {Nguyen, Van Bang and Do, Duc Manh and Thai, Mai Thanh and Nguyen Canh, Thanh and HoangVan, Xiem},
+  journal = {Submitted to IEEE Transactions on Medical Imaging},
+  year    = {2026}
+}
+```
 
 ## License
 
-See [LICENSE](LICENSE). Bundled third-party components retain their own license terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Datasets, pretrained weights, experiment outputs and Conda environments are distributed separately.
+See [LICENSE](LICENSE). Bundled third-party components keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Datasets, pretrained weights and experiment outputs are distributed separately.
