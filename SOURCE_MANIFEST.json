@@ -4,7 +4,7 @@
     ".gitignore": "18f9b1c36d63ed9698a021db975ff55a58adb8d4d8007767e985ff17164895f5",
     "LICENSE": "ec267afdefc5b67ee6be3e9550636ef3b60a85fa0eaa967b315a1f9a96a58d5b",
     "PACKAGE.json": "5c80815ab9653edbf553168fc8fc4d4d23bd221350de553e2ed4cbec2bca24b8",
-    "README.md": "ae178837b226f83f88ee3a6a771073c08ffe8905c715a4305987cdb938ebf5ec",
+    "README.md": "d4f7e8124743c281dd603957882e07340bb0069b880411d4f802352ed9f8e950",
     "THIRD_PARTY_NOTICES.md": "fdc0ee1bd16e87fd343249cb544054e726a1cd55cb21fd9ad4607c5ade620ba3",
     "activate.sh": "9cee6b996f57652c9e462919e840c584c434c6c0780a350df03249fd3147cdab",
     "arguments/__init__.py": "e3c02edbd44508f16c80edff2e3da779b0e55a2300105d8fe493c53b9e90433f",
@@ -1043,6 +1043,7 @@
     "utils/timer.py": "d439b13e8cb134b10c8d65a524f7e0848b736e0d57162d657c75b6360fe03ec9",
     "utils/trihead.py": "62b1151c99c6e186ed0bfbb4dfb3e5ec795952373a4f0c304bea7d7e19959223",
     "utils/u8_support.py": "0bc5ed8e905810217d02361d92e2de49fa3c5a05bffb691df448cf4aa6a7dec0",
-    "utils/underres_split.py": "d8221641d99e0d4db7254c8c2cd673677ef9dd646a9d93750f6f230d02d947d6"
+    "utils/underres_split.py": "d8221641d99e0d4db7254c8c2cd673677ef9dd646a9d93750f6f230d02d947d6",
+    "assets/colongraph_reconstruction_three_scenes.gif": "c80a600457ce006ca79041641579afe2c61d312afad593cdcb809bb844266b43"
   }
 }

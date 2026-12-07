@@ -1,6 +1,8 @@
 # ColonGraph
 
-https://github.com/user-attachments/assets/3326646f-7520-435e-a853-3157253cf4dc
+![ColonGraph reconstruction across three scenes](assets/colongraph_reconstruction_three_scenes.gif)
+
+Watch the [full-quality video](https://github.com/user-attachments/assets/3326646f-7520-435e-a853-3157253cf4dc).
 
 **Surface-aware graph-guided Gaussian splatting for dynamic colonoscopy reconstruction.**
 
