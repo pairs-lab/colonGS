@@ -1,16 +1,15 @@
 <p align="center">
   <h1 align="center">ColonGraph<br>Surface-Structured Deformation Graphs for Dynamic 3D Gaussian Splatting in Colonoscopy</h1>
   <p align="center">
-    Van Bang Nguyen<sup>1</sup>, Duc Manh Do<sup>1,2</sup>, Mai Thanh Thai<sup>2</sup>, Thanh Nguyen Canh<sup>1,3,*</sup>, Xiem HoangVan<sup>1,*</sup>
+    Van Bang Nguyen<sup>1</sup>, Duc Manh Do<sup>1,2</sup>, Xiem HoangVan<sup>1,*</sup>, Thanh Nguyen Canh<sup>1,3,*</sup>
   </p>
   <p align="center">
     <sup>1</sup>VNU University of Engineering and Technology &nbsp;
-    <sup>2</sup>VinUniversity &nbsp;
     <sup>3</sup>JAIST &nbsp;
     <sup>*</sup>Corresponding authors
   </p>
   <p align="center"><strong>Submitted to IEEE Transactions on Medical Imaging (TMI), 2026</strong></p>
-  <h3 align="center">Paper (coming soon) | <a href="#results">Results</a> | <a href="#data-preparation">Data</a> | <a href="#citation">Citation</a></h3>
+  <h3 align="center"><a href="https://arxiv.org/abs/2612.11546">Paper</a> | <a href="https://thanhnguyencanh.github.io/colon-graph/">Project Page</a> | <a href="#results">Results</a> | <a href="#data-preparation">Data</a> | <a href="#citation">Citation</a></h3>
 </p>
 
 <p align="center">
@@ -22,6 +21,8 @@ ColonGraph reconstructs deforming colon walls by sharing motion along the mucosa
 </p>
 
 <p align="center">
+  <a href="https://arxiv.org/abs/2612.11546"><img src="https://img.shields.io/badge/arXiv-2612.11546-b31b1b" alt="arXiv"></a>
+  <a href="https://thanhnguyencanh.github.io/colon-graph/"><img src="https://img.shields.io/badge/Project-Page-2ea44f" alt="Project Page"></a>
   <img src="https://img.shields.io/badge/Python-3.9-blue" alt="Python 3.9">
   <img src="https://img.shields.io/badge/PyTorch-2.6.0-ee4c2c" alt="PyTorch 2.6.0">
   <img src="https://img.shields.io/badge/CUDA-12.6-76b900" alt="CUDA 12.6">
@@ -244,10 +245,12 @@ If you find this work useful, please cite
 
 ```bibtex
 @article{nguyen2026colongraph,
-  title   = {Surface-Structured Deformation Graphs for Dynamic {3D} Gaussian Splatting in Colonoscopy},
-  author  = {Nguyen, Van Bang and Do, Duc Manh and Thai, Mai Thanh and Nguyen Canh, Thanh and HoangVan, Xiem},
-  journal = {Submitted to IEEE Transactions on Medical Imaging},
-  year    = {2026}
+  title         = {Surface-Structured Deformation Graphs for Dynamic {3D} Gaussian Splatting in Colonoscopy},
+  author        = {Nguyen, Van Bang and Do, Duc Manh and HoangVan, Xiem and Canh, Thanh Nguyen},
+  journal       = {arXiv preprint arXiv:2612.11546},
+  eprint        = {2612.11546},
+  archivePrefix = {arXiv},
+  year          = {2026}
 }
 ```
 
