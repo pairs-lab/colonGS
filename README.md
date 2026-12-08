@@ -1,11 +1,11 @@
 <p align="center">
   <h1 align="center">ColonGraph<br>Surface-Structured Deformation Graphs for Dynamic 3D Gaussian Splatting in Colonoscopy</h1>
   <p align="center">
-    Van Bang Nguyen<sup>1</sup>, Duc Manh Do<sup>1,2</sup>, Xiem HoangVan<sup>1,*</sup>, Thanh Nguyen Canh<sup>1,3,*</sup>
+    Van Bang Nguyen<sup>1</sup>, Duc Manh Do<sup>1</sup>, Xiem HoangVan<sup>1,*</sup>, Thanh Nguyen Canh<sup>1,2,*</sup>
   </p>
   <p align="center">
     <sup>1</sup>VNU University of Engineering and Technology &nbsp;
-    <sup>3</sup>JAIST &nbsp;
+    <sup>2</sup>JAIST &nbsp;
     <sup>*</sup>Corresponding authors
   </p>
   <p align="center"><strong>Submitted to IEEE Transactions on Medical Imaging (TMI), 2026</strong></p>
