@@ -9,7 +9,7 @@
     <sup>*</sup>Corresponding authors
   </p>
   <p align="center"><strong>Submitted to IEEE Transactions on Medical Imaging (TMI), 2026</strong></p>
-  <h3 align="center"><a href="https://arxiv.org/abs/2612.11546">Paper</a> | <a href="https://thanhnguyencanh.github.io/colon-graph/">Project Page</a> | <a href="#results">Results</a> | <a href="#data-preparation">Data</a> | <a href="#citation">Citation</a></h3>
+  <h3 align="center"><a href="https://arxiv.org/abs/2612.11546">Paper</a> | <a href="https://thanhnguyencanh.github.io/colon-graph/">Project Page</a> | <a href="https://youtu.be/vrp7L0tk-c4">Video</a> | <a href="#results">Results</a> | <a href="#data-preparation">Data</a> | <a href="#citation">Citation</a></h3>
 </p>
 
 <p align="center">
@@ -23,6 +23,7 @@ ColonGraph reconstructs deforming colon walls by sharing motion along the mucosa
 <p align="center">
   <a href="https://arxiv.org/abs/2612.11546"><img src="https://img.shields.io/badge/arXiv-2612.11546-b31b1b" alt="arXiv"></a>
   <a href="https://thanhnguyencanh.github.io/colon-graph/"><img src="https://img.shields.io/badge/Project-Page-2ea44f" alt="Project Page"></a>
+  <a href="https://youtu.be/vrp7L0tk-c4"><img src="https://img.shields.io/badge/YouTube-Video-ff0000?logo=youtube" alt="YouTube video"></a>
   <img src="https://img.shields.io/badge/Python-3.9-blue" alt="Python 3.9">
   <img src="https://img.shields.io/badge/PyTorch-2.6.0-ee4c2c" alt="PyTorch 2.6.0">
   <img src="https://img.shields.io/badge/CUDA-12.6-76b900" alt="CUDA 12.6">
@@ -32,6 +33,7 @@ ColonGraph reconstructs deforming colon walls by sharing motion along the mucosa
 <details open="open" style='padding: 10px; border-radius:5px 30px 30px 5px; border-style: solid; border-width: 1px;'>
   <summary>Table of Contents</summary>
   <ol>
+    <li><a href="#video">Video</a></li>
     <li><a href="#overview">Overview</a></li>
     <li><a href="#results">Results</a></li>
     <li><a href="#installation">Installation</a></li>
@@ -44,6 +46,12 @@ ColonGraph reconstructs deforming colon walls by sharing motion along the mucosa
     <li><a href="#citation">Citation</a></li>
   </ol>
 </details>
+
+## Video
+
+<p align="center">
+  <a href="https://youtu.be/vrp7L0tk-c4"><img src="assets/video_thumbnail.jpg" alt="ColonGraph video on YouTube" width="80%"></a>
+</p>
 
 ## Overview
 
